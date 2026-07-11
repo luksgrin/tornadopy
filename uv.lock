@@ -1019,6 +1019,17 @@ wheels = [
 ]
 
 [[package]]
+name = "pedersenpy"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b0/fb/d2a9cac5a3381432cf03ceee8bab6e9bc7eec8bb98030299a4e5a3ca60d8/pedersenpy-0.1.1-cp39-abi3-macosx_10_12_x86_64.whl", hash = "sha256:6a66806c76e6d6238a5cb82bd4324e60ad8b8a751512122e3c396a69e0faf897", size = 346862, upload-time = "2026-07-11T10:56:10.049Z" },
+    { url = "https://files.pythonhosted.org/packages/60/75/7988d3354c6997fa678d9b73c5686a00e80058aa9ae8deb137ae8e904554/pedersenpy-0.1.1-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:62d0149bb110b1f5b7d5e4df30f14fcdbbff0108b023e59ac014cc1bc27d5bac", size = 349899, upload-time = "2026-07-11T10:56:11.835Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/d6/91d6dfe847dece61a26338440fafeff6d5dcc72fe014654aeeee64ed0e95/pedersenpy-0.1.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:2e0ca3b867c5014e37e3ea4543dce3693570d6b6c2550788692033c6b65bb3dd", size = 383758, upload-time = "2026-07-11T10:56:13.234Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/e5/c4c63fdb581acfdd4c17afe201527cbf5d374e25e629aed264b88d5840be/pedersenpy-0.1.1-cp39-abi3-win_amd64.whl", hash = "sha256:6721304501e4bc20d35ffe60765ad6bb5c0b6216b07153bfc337d64dd30636af", size = 240347, upload-time = "2026-07-11T10:56:14.577Z" },
+]
+
+[[package]]
 name = "propcache"
 version = "0.5.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1534,6 +1545,7 @@ dependencies = [
     { name = "eth-account" },
     { name = "eth-typing" },
     { name = "eth-utils" },
+    { name = "pedersenpy" },
     { name = "py-ecc" },
     { name = "python-dotenv" },
     { name = "requests" },
@@ -1546,6 +1558,7 @@ requires-dist = [
     { name = "eth-account", specifier = ">=0.13.7,<0.14.0" },
     { name = "eth-typing", specifier = ">=5.2.1,<6.0.0" },
     { name = "eth-utils", specifier = ">=5.3.0,<6.0.0" },
+    { name = "pedersenpy", specifier = ">=0.1.1" },
     { name = "py-ecc", specifier = ">=8.0.0,<9.0.0" },
     { name = "python-dotenv", specifier = ">=1.1.0,<2.0.0" },
     { name = "requests", specifier = ">=2.32.3,<3.0.0" },
