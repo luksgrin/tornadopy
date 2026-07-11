@@ -2,6 +2,11 @@
 /index.js
 Tornado_flat.sol
 
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+
 # Created by .ignore support plugin (hsz.mobi)
 ### Node template
 # Logs
