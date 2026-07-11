@@ -22,6 +22,8 @@ dependencies = [
 
 [project.scripts]
 tornado-cli = "tornadopy.cli:main"
+tornado-download = "tornadopy.download:main"
+tornado-demo = "tornadopy.demo:main"
 
 [build-system]
 requires = ["hatchling"]
