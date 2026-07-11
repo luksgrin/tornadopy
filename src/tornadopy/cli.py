@@ -206,6 +206,10 @@ def do_withdraw(ctx, deposit, currency, amount, recipient, relayer_url=None, ref
             int(args[5], 16),
         )
         receipt = _send(ctx, func, value=refund_wei, gas=1_000_000)
+        if receipt["status"] != 1:
+            raise click.ClickException(
+                f"Withdrawal transaction reverted ({to_hex(receipt['transactionHash'])})"
+            )
         if not quiet:
             click.echo(f"The transaction hash is {to_hex(receipt['transactionHash'])}")
     if not quiet:
