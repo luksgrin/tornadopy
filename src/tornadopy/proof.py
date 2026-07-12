@@ -30,13 +30,40 @@ _VK_JSON = Path(os.getenv("TORNADO_VK", _ROOT / "build/circuits/withdraw_verific
 
 MERKLE_TREE_HEIGHT = int(os.getenv("MERKLE_TREE_HEIGHT", "20"))
 
+# Some RPCs cap eth_getLogs block ranges (e.g. public nodes, or a mainnet fork). Set
+# TORNADO_LOG_CHUNK to a window size to scan in chunks, and TORNADO_FROM_BLOCK to skip
+# history before the instance's deployment. 0 (default) = a single from_block=0 call.
+_LOG_CHUNK = int(os.getenv("TORNADO_LOG_CHUNK", "0"))
+_FROM_BLOCK = int(os.getenv("TORNADO_FROM_BLOCK", "0"))
 
-def generate_merkle_proof(tornado, deposit, height=MERKLE_TREE_HEIGHT, quiet=False):
-    """Rebuild the deposit tree from events and return the proof for `deposit`."""
+
+def _fetch_deposit_logs(tornado, from_block, chunk):
+    """Fetch all Deposit logs, optionally in fixed block-range chunks (range-limited RPCs)."""
+    deposit_event = tornado.events.Deposit
+    if not chunk:
+        return list(deposit_event.get_logs(from_block=from_block))
+    latest = tornado.w3.eth.block_number
+    logs, start = [], from_block
+    while start <= latest:
+        end = min(start + chunk - 1, latest)
+        logs += deposit_event.get_logs(from_block=start, to_block=end)
+        start = end + 1
+    return logs
+
+
+def generate_merkle_proof(tornado, deposit, height=MERKLE_TREE_HEIGHT, quiet=False,
+                          from_block=None, chunk=None):
+    """Rebuild the deposit tree from events and return the proof for `deposit`.
+
+    `from_block`/`chunk` default to the TORNADO_FROM_BLOCK/TORNADO_LOG_CHUNK env vars
+    (0 / single-call). Set them for RPCs that cap eth_getLogs ranges.
+    """
     if not quiet:
         print("Getting current state from tornado contract")
 
-    events = tornado.events.Deposit.get_logs(from_block=0)
+    from_block = _FROM_BLOCK if from_block is None else from_block
+    chunk = _LOG_CHUNK if chunk is None else chunk
+    events = _fetch_deposit_logs(tornado, from_block, chunk)
     events = sorted(events, key=lambda e: e["args"]["leafIndex"])
     leaves = [int.from_bytes(e["args"]["commitment"], "big") for e in events]
     tree = MerkleTree(height, leaves)
@@ -62,9 +89,10 @@ def generate_merkle_proof(tornado, deposit, height=MERKLE_TREE_HEIGHT, quiet=Fal
 
 
 def generate_proof(tornado, deposit, recipient, relayer=0, fee=0, refund=0,
-                   height=MERKLE_TREE_HEIGHT, quiet=False):
+                   height=MERKLE_TREE_HEIGHT, quiet=False, from_block=None, chunk=None):
     """Generate the SNARK proof + public args for a withdrawal."""
-    merkle = generate_merkle_proof(tornado, deposit, height=height, quiet=quiet)
+    merkle = generate_merkle_proof(tornado, deposit, height=height, quiet=quiet,
+                                   from_block=from_block, chunk=chunk)
 
     recipient_int = int(recipient, 16) if isinstance(recipient, str) else int(recipient)
     relayer_int = int(relayer, 16) if isinstance(relayer, str) else int(relayer)
