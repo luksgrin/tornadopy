@@ -8,6 +8,12 @@
 // Uses the circuit + proving key produced by `npm run build:circuit` or
 // `tornado-cli download`. This is the Tornado-native prover; the legacy snarkjs
 // 0.1.x CLI does not run on modern Node, so proving is delegated here.
+//
+// INTERIM: this is the only remaining JavaScript in the withdrawal path. It stays
+// until groth16py can generate proofs for the existing (legacy) deployed verifier
+// (legacy proving-key import + a circom-1 witness pathway) — see
+// docs/groth16py-integration-requirements.md. Verification already runs in Python
+// via groth16py (src/tornadopy/proof.py::_verify_proof_locally).
 const fs = require('fs')
 const path = require('path')
 const buildGroth16 = require('websnark/src/groth16')
