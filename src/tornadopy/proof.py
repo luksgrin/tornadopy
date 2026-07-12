@@ -1,29 +1,21 @@
-"""Withdrawal proof generation and verification.
+"""Withdrawal proof generation and verification — fully in-process via groth16py.
 
-Three pieces the withdrawal path needs:
+Three pieces the withdrawal path needs, all pure Python/Rust (no Node.js):
 
-* ``generate_merkle_proof`` — pure Python: fetch Deposit events, rebuild the
-  MiMC Merkle tree, locate our leaf and return (root, pathElements, pathIndices).
-* ``generate_proof`` — produces the proof bytes the on-chain Verifier decodes as
+* ``generate_merkle_proof`` — fetch Deposit events, rebuild the MiMC Merkle tree,
+  locate our leaf and return (root, pathElements, pathIndices).
+* ``generate_proof`` — produce the proof bytes the on-chain Verifier decodes as
   ``abi.decode(proof, (uint256[8]))`` plus the public args.
-* ``_verify_proof_locally`` — checks the proof off-chain with ``groth16py`` before
-  we ever submit it, against this repo's legacy verifying key.
+* ``_verify_proof_locally`` — check the proof off-chain before we ever submit it.
 
-Split of labour, current state:
+Both prove and verify run through ``groth16py`` (arkworks-backed):
 
-* **Verify** → ``groth16py`` (pure-Rust, no Node). It verifies against the legacy
-  Tornado VK today, so we use it as a pre-submission sanity check.
-* **Prove** → still ``scripts/prove.js`` (websnark + Node). groth16py cannot yet
-  generate proofs for the *existing deployed* verifier (that needs legacy
-  proving-key import + a circom-1 witness pathway — see
-  ``docs/groth16py-integration-requirements.md``). Once that ships, ``_run_prover``
-  is the single seam to swap over to ``groth16py``.
+* **Prove** — ``import_websnark_pk`` loads the *deployed* websnark proving key so the
+  proof verifies against the **existing on-chain Verifier, no redeploy**, and
+  ``prove_legacy`` computes the circom-1 witness in-process (pure Rust, no Node).
+* **Verify** — ``Verifier.verify`` against this repo's legacy verifying key.
 """
-import json
 import os
-import shutil
-import subprocess
-import tempfile
 from pathlib import Path
 
 import groth16py
@@ -32,7 +24,8 @@ from .merkle import MerkleTree
 from .utils import to_hex
 
 _ROOT = Path(__file__).resolve().parents[2]
-_PROVER_JS = _ROOT / "scripts" / "prove.js"
+_CIRCUIT_JSON = Path(os.getenv("TORNADO_CIRCUIT", _ROOT / "build/circuits/withdraw.json"))
+_PROVING_KEY_BIN = Path(os.getenv("TORNADO_PROVING_KEY", _ROOT / "build/circuits/withdraw_proving_key.bin"))
 _VK_JSON = Path(os.getenv("TORNADO_VK", _ROOT / "build/circuits/withdraw_verification_key.json"))
 
 MERKLE_TREE_HEIGHT = int(os.getenv("MERKLE_TREE_HEIGHT", "20"))
@@ -76,20 +69,20 @@ def generate_proof(tornado, deposit, recipient, relayer=0, fee=0, refund=0,
     recipient_int = int(recipient, 16) if isinstance(recipient, str) else int(recipient)
     relayer_int = int(relayer, 16) if isinstance(relayer, str) else int(relayer)
 
-    circuit_input = {
-        "root": str(merkle["root"]),
-        "nullifierHash": str(deposit["nullifierHash"]),
-        "recipient": str(recipient_int),
-        "relayer": str(relayer_int),
-        "fee": str(int(fee)),
-        "refund": str(int(refund)),
-        "nullifier": str(deposit["nullifier"]),
-        "secret": str(deposit["secret"]),
-        "pathElements": [str(x) for x in merkle["pathElements"]],
-        "pathIndices": merkle["pathIndices"],
+    inputs = {
+        "root": merkle["root"],
+        "nullifierHash": deposit["nullifierHash"],
+        "recipient": recipient_int,
+        "relayer": relayer_int,
+        "fee": int(fee),
+        "refund": int(refund),
+        "nullifier": deposit["nullifier"],
+        "secret": deposit["secret"],
+        "pathElements": [int(x) for x in merkle["pathElements"]],
+        "pathIndices": [int(x) for x in merkle["pathIndices"]],
     }
 
-    proof = _run_prover(circuit_input, quiet=quiet)
+    proof = _run_prover(inputs, quiet=quiet)
 
     # Public inputs in the circuit's signal order: root, nullifierHash, recipient,
     # relayer, fee, refund (matches Verifier.verifyProof's uint256[6]).
@@ -135,36 +128,26 @@ def _verify_proof_locally(proof_hex, public_inputs, quiet=False):
         print("Proof verified locally (groth16py)")
 
 
-def _run_prover(circuit_input, quiet=False):
-    """Shell out to the websnark Node prover and return the Solidity proof bytes.
+def _run_prover(inputs, quiet=False):
+    """Generate the withdrawal proof with groth16py — pure Rust, no Node.
 
-    The prover (``scripts/prove.js``) emits the proof already packed as the
-    Verifier's ``abi.decode(proof, (uint256[8]))`` via websnark ``toSolidityInput``.
-
-    NOTE: this is the last JavaScript dependency in the withdrawal path. Replace the
-    body with ``groth16py`` proving once it can import the legacy proving key and run
-    a circom-1 witness (see ``docs/groth16py-integration-requirements.md``); callers
-    and the returned format stay the same.
+    Imports the *deployed* websnark proving key (`withdraw_proving_key.bin`) so the
+    proof verifies against the existing on-chain Verifier without a redeploy, and
+    generates the circom-1 witness in-process via ``prove_legacy``. Returns the proof
+    as a ``0x``-prefixed hex string (the ``abi.decode(proof, (uint256[8]))`` blob).
     """
-    node = shutil.which(os.getenv("TORNADO_NODE", "node"))
-    if node is None:
-        raise RuntimeError("`node` not found on PATH; it is required to generate withdrawal proofs.")
-    if not _PROVER_JS.exists():
-        raise FileNotFoundError(f"Prover script not found: {_PROVER_JS}")
+    for artifact in (_PROVING_KEY_BIN, _VK_JSON, _CIRCUIT_JSON):
+        if not artifact.exists():
+            raise FileNotFoundError(
+                f"Missing proving artifact: {artifact}. Run `npm run build:circuit` "
+                f"or `tornado-cli download` first."
+            )
 
     if not quiet:
-        print("Generating SNARK proof")
+        print("Generating SNARK proof (groth16py)")
 
-    with tempfile.TemporaryDirectory() as tmp:
-        input_path = Path(tmp) / "input.json"
-        input_path.write_text(json.dumps(circuit_input))
-        result = subprocess.run(
-            [node, str(_PROVER_JS), str(input_path)], capture_output=True, text=True
-        )
-    if result.returncode != 0:
-        raise RuntimeError(f"proof generation failed:\n{result.stdout}\n{result.stderr}")
-
-    proof = result.stdout.strip()
-    if not proof.startswith("0x"):
-        raise RuntimeError(f"unexpected prover output: {proof[:200]}")
-    return proof
+    pk, _vk = groth16py.import_websnark_pk(
+        str(_PROVING_KEY_BIN), str(_VK_JSON), str(_CIRCUIT_JSON)
+    )
+    proof = groth16py.prove_legacy(pk, str(_CIRCUIT_JSON), inputs)
+    return "0x" + proof.hex()

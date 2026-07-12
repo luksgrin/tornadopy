@@ -855,7 +855,7 @@ name = "groth16py"
 version = "0.1.0"
 source = { path = "groth16py-0.1.0-cp39-abi3-macosx_11_0_arm64.whl" }
 wheels = [
-    { filename = "groth16py-0.1.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:3fee5af5dfc36aa8835d5d18eee5012e402b4d56dd332a693071dd2edf256f72" },
+    { filename = "groth16py-0.1.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:14a5add11b8ecdf81955450adf92d2564dc1f6ca79a2b5b388be1a0e2b0b34af" },
 ]
 
 [[package]]
