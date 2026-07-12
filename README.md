@@ -1,4 +1,4 @@
-# Tornado Cash Privacy Solution _(bumped up for ETH Taipei)_
+# Tornado Cash Privacy Solution _(ported to `python`)_
 
 <details>
     <summary>Click here for Tornado Cash's original readme</summary>
@@ -181,24 +181,20 @@ sed -i -e 's/pragma solidity \^0.6.0/pragma solidity 0.5.17/g' ./build/circuits/
 ```
 </details>
 
-This hackathon project seeks to simplify Tornado Cash's setup so that it uses `Foundry` instead of the deprecated `Truffle` framework.
-
-Furthermore, it includes an initial integration attempt with [Curvegrid MultiBaaS](https://docs.curvegrid.com/multibaas/). More details can be found in [this section](#curvegrid).
+This project aims to showcase a `python` implementation of Tornado Cash's cli and a simplified setup so that it uses `Foundry` instead of the deprecated `Truffle` framework.
 
 Tornado Cash has been a controversial project due to its privacy-preserving nature and the fact that it can be used to launder money. Its history will be deeply rooted into the history of Ethereum, as it implemented a practical application of zk-SNARKs before they were a household name.
 
-The Zircuit network, due to their AI-driven monitoring of transactions, is a fantastic candidate to integrate with Tornado Cash in a way that is both privacy-preserving and compliant with regulations, as suspicious deposits into Tornado Cash can be detected at sequencer level and quarantined; while innocent users can still transact without worrying about being flagged.
 
 > [!WARNING]
 > Given that this project depends of a contract instance implementing the MiMCSponge hash (which for the sake of optimization, was not written in Solidity and hence can't be verified), here we rely on the [onchain runtime bytecode](https://etherscan.io/address/0x83584f83f26af4edda9cbe8c730bc87c364b28fe#code) saved in `.json` file, parsed and deployed along with a manually-crafted initcode for the deployment to be successful.
 
 ## Setup
-
-This project is **Node-free**. It uses three toolchains:
+This project uses three toolchains:
 
 - **[Foundry](https://getfoundry.sh)** — the Solidity contracts, tests and deployment scripts.
 - **[uv](https://docs.astral.sh/uv/)** — the Python client `tornadopy`, which exposes the `tornado-cli` command.
-- **[groth16py](https://github.com/luksgrin/groth16py)** — an arkworks-backed BN254 Groth16 library (pure Rust) used for withdrawal **proof generation and verification**. It replaces the old `circom`/`snarkjs`/`websnark` JavaScript toolchain, so no Node.js is needed at runtime.
+- **[groth16py](https://github.com/luksgrin/groth16py)** — an arkworks-backed BN254 Groth16 library (pure Rust) used for withdrawal **proof generation and verification**. It replaces the old `circom`/`snarkjs`/`websnark` JavaScript toolchain.
 
 Install the dependencies:
 
@@ -314,16 +310,15 @@ _Note that the `Verifier` and `Hasher` are necessary for all the instances to wo
 
 ### Interacting with Tornado instances
 
-The client is the Python package `tornadopy` (in `src/tornadopy`), exposed as the `tornado-cli` command — run it with `uv run`. It reads the freshly-broadcast deployment addresses **directly** from `broadcast/Deploy.s.sol/<chainId>/run-latest.json`, so no separate config-generation step is needed (this replaces the old `parseDeployments`/`anvil_config.js` step).
+The client is the Python package `tornadopy` (in `src/tornadopy`), exposed as the `tornado-cli` command — run it with `uv run`. It reads the freshly-broadcast deployment addresses **directly** from `broadcast/Deploy.s.sol/<chainId>/run-latest.json`, so no separate config-generation step is needed.
 
 ```bash
 uv run tornado-cli --help
 ```
 
-Proof generation and verification run **entirely through `groth16py`** (pure Rust) — there is no Node/`snarkjs`/`websnark` in the flow. The global `-r/--rpc` option must precede the subcommand.
+Proof generation and verification run **entirely through `groth16py`**. The global `-r/--rpc` option must precede the subcommand.
 
 #### Depositing into Tornado
-
 Copy `.env.example` into `.env` and set `PRIVATE_KEY` to the account that will deposit the funds (on a local anvil chain, use any of the dev keys it prints). Then:
 
 ```bash
@@ -359,7 +354,7 @@ Submitting deposit transaction
 Deposit successful!
 ```
 
-Record the notes — they are the only way to withdraw the funds deposited in Tornado.
+**Record the notes** as they are the only way to withdraw the funds deposited in Tornado.
 
 #### Withdrawing funds from Tornado
 
@@ -390,107 +385,3 @@ The procedure is identical for ERC20 withdrawals.
 - `uv run tornado-cli -r <RPC_URL> compliance "<NOTE>"` — show a note's deposit and withdrawal history.
 - `uv run tornado-cli -r <RPC_URL> test` — automated deposit → withdraw round trip.
 - `uv run tornado-download` — fetch the circuit + keys from the `tornado-core` release (only needed if regenerating `build/circuits/`).
-
-## Deployments
-
-### Zircuit Garfield testnet
-
-Chain data
-
-| | |
-|:--|:--|
-| Public RPC endpoint | https://garfield-testnet.zircuit.com/ |
-| Chain ID | 48898 |
-
-> [!NOTE]
-> Fetching deposit events over a public free-tier endpoint can fail with:
-> ```bash
-> Error: ranges over 10000 blocks are not supported on freetier
-> ```
-> The event scan starts at block 0 in `generate_merkle_proof` (`src/tornadopy/proof.py`). Narrowing its `from_block` works around this, but the error reappears once 10000 blocks have passed since the contracts were deployed.
-
-Contract Addresses
-
-| Contract | Address |
-|:---------|:--------|
-| `Verifier.sol` | [0x685Bc3aBDbAAa9E87E0CFe4B772e266c88Ae8e53](https://explorer.garfield-testnet.zircuit.com/address/0x685Bc3aBDbAAa9E87E0CFe4B772e266c88Ae8e53) |
-| `Hasher` | [0xA92d7B71d470B4972F0A42d5f4d21e0F851D9d2e](https://explorer.garfield-testnet.zircuit.com/address/0xA92d7B71d470B4972F0A42d5f4d21e0F851D9d2e) |
-| `ERC20Mock.sol` | [0x9BDCf71048DFd8ef1C03a7ae3EDe79F04A096B7F](https://explorer.garfield-testnet.zircuit.com/address/0x9BDCf71048DFd8ef1C03a7ae3EDe79F04A096B7F) |
-| `Tornado.sol` (0.1 ETH) | [0x5b8f233111381BaEd398F2Ce812e5Fa9acF1e9fa](https://explorer.garfield-testnet.zircuit.com/address/0x5b8f233111381BaEd398F2Ce812e5Fa9acF1e9fa) |
-| `Tornado.sol` (1 ETH) | [0xD4f694e4B55C026F9fB98f0cb0faB65Ed42c669f](https://explorer.garfield-testnet.zircuit.com/address/0xD4f694e4B55C026F9fB98f0cb0faB65Ed42c669f) |
-| `Tornado.sol` (10 ETH) | [0xFf6bDc1EE54301C0BD2393f03d24f7C23B5B265a](https://explorer.garfield-testnet.zircuit.com/address/0xFf6bDc1EE54301C0BD2393f03d24f7C23B5B265a) |
-| `Tornado.sol` (100 ETH) | [0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2](https://explorer.garfield-testnet.zircuit.com/address/0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2) |
-| `Tornado.sol` (1 ERC20) | [0x4E457c172144D4a1f08F61F54A37dd819a6ba28E](https://explorer.garfield-testnet.zircuit.com/address/0x4E457c172144D4a1f08F61F54A37dd819a6ba28E) |
-| `Tornado.sol` (10 ERC20) | [0x1D0d17614870096Da33DF25cb185A840065815D6](https://explorer.garfield-testnet.zircuit.com/address/0x1D0d17614870096Da33DF25cb185A840065815D6) |
-| `Tornado.sol` (100 ERC20) | [0xfbC71A6Ba7DdF32bD2C53ec0A9bd5df4e0d828Ac](https://explorer.garfield-testnet.zircuit.com/address/0xfbC71A6Ba7DdF32bD2C53ec0A9bd5df4e0d828Ac) |
-
-### Zircuit Mainnet
-
-Chain data
-
-| | |
-|:--|:--|
-| Public RPC endpoint | https://mainnet.zircuit.com/ |
-| Chain ID | 48900 |
-
-
-Contract Addresses
-
-| Contract | Address |
-|:---------|:--------|
-| `Verifier.sol` | [0x9BDCf71048DFd8ef1C03a7ae3EDe79F04A096B7F](https://explorer.zircuit.com/address/0x9BDCf71048DFd8ef1C03a7ae3EDe79F04A096B7F) |
-| `Hasher` | [0x685Bc3aBDbAAa9E87E0CFe4B772e266c88Ae8e53](https://explorer.zircuit.com/address/0x685Bc3aBDbAAa9E87E0CFe4B772e266c88Ae8e53) |
-| `Tornado.sol` (0.1 ETH) | [0xA92d7B71d470B4972F0A42d5f4d21e0F851D9d2e](https://explorer.zircuit.com/address/0xA92d7B71d470B4972F0A42d5f4d21e0F851D9d2e) |
-| `Tornado.sol` (1 ETH) | [0x5b8f233111381BaEd398F2Ce812e5Fa9acF1e9fa](https://explorer.zircuit.com/address/0x5b8f233111381BaEd398F2Ce812e5Fa9acF1e9fa) |
-| `Tornado.sol` (10 ETH) | [0xD4f694e4B55C026F9fB98f0cb0faB65Ed42c669f](https://explorer.zircuit.com/address/0xD4f694e4B55C026F9fB98f0cb0faB65Ed42c669f) |
-| `Tornado.sol` (100 ETH) | [0xFf6bDc1EE54301C0BD2393f03d24f7C23B5B265a](https://explorer.zircuit.com/address/0xFf6bDc1EE54301C0BD2393f03d24f7C23B5B265a) |
-| `Tornado.sol` (1 ZRC) | [0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2](https://explorer.zircuit.com/address/0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2) |
-| `Tornado.sol` (1 ZRC) | [0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2](https://explorer.zircuit.com/address/0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2) |
-| `Tornado.sol` (10 ZRC) | [0x4E457c172144D4a1f08F61F54A37dd819a6ba28E](https://explorer.zircuit.com/address/0x4E457c172144D4a1f08F61F54A37dd819a6ba28E) |
-| `Tornado.sol` (100 ZRC) | [0x1D0d17614870096Da33DF25cb185A840065815D6](https://explorer.zircuit.com/address/0x1D0d17614870096Da33DF25cb185A840065815D6) |
-| `Tornado.sol` (1 USDT) | [0xfbC71A6Ba7DdF32bD2C53ec0A9bd5df4e0d828Ac](https://explorer.zircuit.com/address/0xfbC71A6Ba7DdF32bD2C53ec0A9bd5df4e0d828Ac) |
-| `Tornado.sol` (10 USDT) | [0x62DfcB3f4AEde1fA193138fd67f429878081b2e3](https://explorer.zircuit.com/address/0x62DfcB3f4AEde1fA193138fd67f429878081b2e3) |
-| `Tornado.sol` (100 USDT) | [0xA11908E92FE3b073A89136b05D0D6C9a5426CC44](https://explorer.zircuit.com/address/0xA11908E92FE3b073A89136b05D0D6C9a5426CC44) |
-| `Tornado.sol` (1 USDC) | [0xaDe2910F16c1f2cFe963d84d248d85748288D6Ca](https://explorer.zircuit.com/address/0xaDe2910F16c1f2cFe963d84d248d85748288D6Ca) |
-| `Tornado.sol` (10 USDC) | [0x41d1436B0F1737F3219c5D040508C98D56bC464a](https://explorer.zircuit.com/address/0x41d1436B0F1737F3219c5D040508C98D56bC464a) |
-| `Tornado.sol` (100 USDC) | [0x2522d533BcB8952fbAa7B7181699c0Da936EEc10](https://explorer.zircuit.com/address/0x2522d533BcB8952fbAa7B7181699c0Da936EEc10) |
-
-## Curvegrid MultiBaaS
-
-The projects URL is: `https://zwgvgc6r4rbqhno6ztkrfgv4ya.multibaas.com/`.
-
-- 1️⃣ **A one-sentence summary of your project.**
-
-   This project attempted to integrate with [Curvegrid MultiBaaS](https://docs.curvegrid.com/multibaas/) to allow for a more seamless experience when interacting with the Tornado Cash instances and monitoring the state of the contracts, on Zircuit's Garfield testnet.
-
-- 2️⃣ **How you used MultiBaas and which network you deployed on.**
-
-   MultiBaas was used to register (_part of_) the contracts deployed on Zircuit's Garfield testnet. Not all contracts were registered due to the limits of the free tier. In particular, the registered contracts were:
-
-   | Contract | Address |
-   |:---------|:--------|
-   | `Verifier.sol` | [0x685Bc3aBDbAAa9E87E0CFe4B772e266c88Ae8e53](https://explorer.garfield-testnet.zircuit.com/address/0x685Bc3aBDbAAa9E87E0CFe4B772e266c88Ae8e53) |
-   | `Tornado.sol` (0.1 ETH) | [0x5b8f233111381BaEd398F2Ce812e5Fa9acF1e9fa](https://explorer.garfield-testnet.zircuit.com/address/0x5b8f233111381BaEd398F2Ce812e5Fa9acF1e9fa) |
-   | `Tornado.sol` (1 ETH) | [0xD4f694e4B55C026F9fB98f0cb0faB65Ed42c669f](https://explorer.garfield-testnet.zircuit.com/address/0xD4f694e4B55C026F9fB98f0cb0faB65Ed42c669f) |
-   | `Tornado.sol` (10 ETH) | [0xFf6bDc1EE54301C0BD2393f03d24f7C23B5B265a](https://explorer.garfield-testnet.zircuit.com/address/0xFf6bDc1EE54301C0BD2393f03d24f7C23B5B265a) |
-   | `Tornado.sol` (100 ETH) | [0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2](https://explorer.garfield-testnet.zircuit.com/address/0xb1dAbC876Cc8e5D599F1362c72Cd621B66a5c7f2) |
-
-   The `Deposit` and `Withdraw` events are registered for the Tornado instances. Note that the `Deposit` event is **critical** to the Tornado Cash protocol, as it is used to build the Merkle tree for the retrieval of the root which is used to verify a withdrawal of a note.
-
-   A seamless monitoring of the `Deposit` event greatly facilitates the withdrawal of funds from Tornado.
-
-- 3️⃣ **A brief intro to your team and their social handles.**
-
-   The only team member is [luksgrin](https://github.com/luksgrin): Math PhD, occasional builder and Security Researcher.
-
-- 4️⃣ **Clear setup and testing instructions.**
-
-   For the setup of Tornado, refer to [Setup](#setup) section.
-
-- 5️⃣ **Your experience with MultiBaas (feedback, challenges, wins).**
-
-   The experience with MultiBaas was overall positive. The documentation is quite good and the platform is easy to use. It was extremely easy to register the smart contracts and add the relevant events to monitor.
-
-   However, the event monitoring was not successful. At the time of writing, the `Deposit` event is not being detected (see [the contract in the dashboard](https://zwgvgc6r4rbqhno6ztkrfgv4ya.multibaas.com/on-chain/ethtornado1/events)), although there were a couple of events emitted ([the most recent one being after linking the contract to the MultiBaasproject](https://explorer.garfield-testnet.zircuit.com/tx/0xb29a303df7a471c2e7ab043b4fa288e07816c6d07ac77319dcd055d3e523e6a6?activeTab=2)).
-
-   This was a huge drawback as it hindered the integration of the TypeScript SDK into a modernized `cli` script for a more seamless deposit and withdrawal experience.
