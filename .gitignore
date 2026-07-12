@@ -7,9 +7,6 @@ Tornado_flat.sol
 __pycache__/
 *.pyc
 
-# Local unpublished wheels (e.g. groth16py) — platform-specific, not for git
-*.whl
-
 # Created by .ignore support plugin (hsz.mobi)
 ### Node template
 # Logs

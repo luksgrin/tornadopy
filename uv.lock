@@ -853,9 +853,13 @@ wheels = [
 [[package]]
 name = "groth16py"
 version = "0.1.0"
-source = { path = "groth16py-0.1.0-cp39-abi3-macosx_11_0_arm64.whl" }
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/05/5f/bec8f49b7de000ad0e75d24cb430cca9c65ec7872c68a5337695fa5e43fa/groth16py-0.1.0.tar.gz", hash = "sha256:fa5a3609ceade8e8427c5d607e3bea33c1d4f773b5f29976172da5bfb8ffaeb0", size = 1544279, upload-time = "2026-07-12T09:38:23.343Z" }
 wheels = [
-    { filename = "groth16py-0.1.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:93be66cb5964bdac493342ffe9307a3c43ca887968144d0b71debf1dbbc9d9e0" },
+    { url = "https://files.pythonhosted.org/packages/bc/e9/e13953b73d53d504ea66d69c8a96033809dba3b23bb64ea7c01cfb6049c8/groth16py-0.1.0-cp39-abi3-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:18d070c4415809ac61549295c7d95971b2b3b46dacd1709275c364ab91a47d42", size = 13051259, upload-time = "2026-07-12T09:38:16.019Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/44/44f7adcbf214105354640c256d38f467dedc8d7d3cc5cb9caf7571a0680e/groth16py-0.1.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:0a0141e334986d911a7c4c21b1ab8eddd77ad2c4821f4daf6bc9030dcbdcf126", size = 7237518, upload-time = "2026-07-12T09:38:18.074Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/c4/79bd6a890c54497b852e757f56d780dc5ca035692e2bd39b6554529296e3/groth16py-0.1.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ee9334af580e7a0db319c2521f5136d2c84ebb1ed6937b0cc967fce6cd2a7c0f", size = 7662518, upload-time = "2026-07-12T09:38:19.904Z" },
+    { url = "https://files.pythonhosted.org/packages/67/c1/9401dd6bd38b98a6e989db02e63f29d048c4a63befb710cac97698f2eaa9/groth16py-0.1.0-cp39-abi3-win_amd64.whl", hash = "sha256:6caa4e3838cb065c995db9250e8d2a192fc2fdacef4618eb8bac0ce5765046ee", size = 7988304, upload-time = "2026-07-12T09:38:21.518Z" },
 ]
 
 [[package]]
@@ -1567,7 +1571,7 @@ requires-dist = [
     { name = "eth-account", specifier = ">=0.13.7,<0.14.0" },
     { name = "eth-typing", specifier = ">=5.2.1,<6.0.0" },
     { name = "eth-utils", specifier = ">=5.3.0,<6.0.0" },
-    { name = "groth16py", path = "groth16py-0.1.0-cp39-abi3-macosx_11_0_arm64.whl" },
+    { name = "groth16py", specifier = ">=0.1.0,<0.2.0" },
     { name = "pedersenpy", specifier = ">=0.1.1" },
     { name = "py-ecc", specifier = ">=8.0.0,<9.0.0" },
     { name = "python-dotenv", specifier = ">=1.1.0,<2.0.0" },

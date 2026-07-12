@@ -18,7 +18,7 @@ dependencies = [
     "py-ecc>=8.0.0,<9.0.0",
     "requests>=2.32.3,<3.0.0",
     "pedersenpy>=0.1.1",
-    "groth16py",
+    "groth16py>=0.1.0,<0.2.0",
 ]
 
 [project.scripts]
@@ -32,6 +32,3 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tornadopy"]
-
-[tool.uv.sources]
-groth16py = { path = "groth16py-0.1.0-cp39-abi3-macosx_11_0_arm64.whl" }

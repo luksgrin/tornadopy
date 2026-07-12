@@ -210,7 +210,9 @@ forge build
 ```
 
 > [!NOTE]
-> `groth16py` is currently installed from a local, unpublished wheel referenced by `[tool.uv.sources]` in `pyproject.toml` (the wheel is gitignored). Place the built wheel at the repo root for `uv sync` to resolve it; this will be replaced by a PyPI dependency once the package is published.
+> `groth16py` is a published PyPI dependency (arkworks-backed BN254 Groth16, no Node). `uv sync`
+> installs it from PyPI — prebuilt `abi3` wheels cover macOS, Linux and Windows, so no Rust
+> toolchain is needed.
 
 > [!NOTE]
 > The compiled circuit and trusted-setup keys — `build/circuits/withdraw.json`, `withdraw_proving_key.bin`, `withdraw_verification_key.json` — are the **original** Tornado Cash artifacts, committed to the repo. `groth16py` consumes them directly (`import_websnark_pk` + `prove_legacy`) to prove against, and verify with, the deployed `Verifier`. Regenerating them is intentionally avoided: a fresh setup would produce a different `Verifier.sol`.
