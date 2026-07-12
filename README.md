@@ -194,25 +194,41 @@ The Zircuit network, due to their AI-driven monitoring of transactions, is a fan
 
 ## Setup
 
+This project is **Node-free**. It uses three toolchains:
+
+- **[Foundry](https://getfoundry.sh)** — the Solidity contracts, tests and deployment scripts.
+- **[uv](https://docs.astral.sh/uv/)** — the Python client `tornadopy`, which exposes the `tornado-cli` command.
+- **[groth16py](https://github.com/luksgrin/groth16py)** — an arkworks-backed BN254 Groth16 library (pure Rust) used for withdrawal **proof generation and verification**. It replaces the old `circom`/`snarkjs`/`websnark` JavaScript toolchain, so no Node.js is needed at runtime.
+
 Install the dependencies:
 
 ```bash
-forge install
-yarn install
+forge install   # Solidity libraries into lib/
+uv sync         # Python environment + tornadopy + groth16py
 ```
 
-and build the project:
+and build the contracts:
 
 ```bash
-npm run build
+forge build
 ```
 
 > [!NOTE]
-> Here, the build instances for the circuits, along with the verification keys, are already given from the original Tornado Cash project. Due to circom compiler in js deprecation, building this ourselves may break the project. One reason may be that the `Verifier.sol` created will be different. For the sake of reproducibility, we will keep the original builds for circuits and keys.
+> `groth16py` is currently installed from a local, unpublished wheel referenced by `[tool.uv.sources]` in `pyproject.toml` (the wheel is gitignored). Place the built wheel at the repo root for `uv sync` to resolve it; this will be replaced by a PyPI dependency once the package is published.
+
+> [!NOTE]
+> The compiled circuit and trusted-setup keys — `build/circuits/withdraw.json`, `withdraw_proving_key.bin`, `withdraw_verification_key.json` — are the **original** Tornado Cash artifacts, committed to the repo. `groth16py` consumes them directly (`import_websnark_pk` + `prove_legacy`) to prove against, and verify with, the deployed `Verifier`. Regenerating them is intentionally avoided: a fresh setup would produce a different `Verifier.sol`.
 
 ## Test
 
-The project includes _basic_ tests in the `foundry_tests/` directory. To view the power of tornado cash in action, open another terminal and spin up an anvil instance:
+The project includes _basic_ tests in the `foundry_tests/` directory. Run the contract test suite (and coverage) with Foundry:
+
+```bash
+forge test
+forge coverage
+```
+
+To view the power of tornado cash in action end-to-end, open another terminal and spin up an anvil instance:
 
 ```bash
 anvil
@@ -298,87 +314,82 @@ _Note that the `Verifier` and `Hasher` are necessary for all the instances to wo
 
 ### Interacting with Tornado instances
 
-The original Tornado Cash project came with a `cli` script to interact with the Tornado instances. Here, we modified the script so that it works with the latest broadcast instances.
-
-First we need to create a data structure that contains the Tornado addresses and their denominations. To obtain that, run:
+The client is the Python package `tornadopy` (in `src/tornadopy`), exposed as the `tornado-cli` command — run it with `uv run`. It reads the freshly-broadcast deployment addresses **directly** from `broadcast/Deploy.s.sol/<chainId>/run-latest.json`, so no separate config-generation step is needed (this replaces the old `parseDeployments`/`anvil_config.js` step).
 
 ```bash
-npm run parseDeployments
+uv run tornado-cli --help
 ```
 
-which results in
-
-```bash
-File written to ethglobal-taipei/src/anvil_config.js
-```
-
-containing the data needed by `src/cli.js` to run properly.
+Proof generation and verification run **entirely through `groth16py`** (pure Rust) — there is no Node/`snarkjs`/`websnark` in the flow. The global `-r/--rpc` option must precede the subcommand.
 
 #### Depositing into Tornado
 
-Copy `.example.env` into `.env` and fill in the private key of the account that is going to deposit the funds. Next, run
+Copy `.env.example` into `.env` and set `PRIVATE_KEY` to the account that will deposit the funds (on a local anvil chain, use any of the dev keys it prints). Then:
 
 ```bash
-node ./src/cli.js deposit eth <DENOMINATION> --rpc <RPC_URL>
+uv run tornado-cli -r <RPC_URL> deposit eth <DENOMINATION>
 ```
 
-which creates a deposit of the amount ETH specified by `<DENOMINATION>` and creates the corresponding note. Take into account that in this guide, we have only deployed tornados for the following denominations of ETH: `0.1`, `1`, `10` and `100`. If the `--quiet` flag is not provided, an output similar to the following is shown (_here we chose 0.1 as denomination_):
+which creates a deposit of `<DENOMINATION>` ETH and prints the corresponding note. This guide deploys ETH instances only for denominations `0.1`, `1`, `10` and `100`. Unless `--quiet` is passed, the output looks like (here, 0.1 ETH):
 
 ```bash
-Your note: tornado-eth-0.1-31337-0xd7f3b09fc52c4ae50916560ffd29d0bf277edb242b91453efba6d0142f1e7594df8a7ec6431eb31c91cb964916e29638068b9f1db42bc0e74b2fa7db9b3d
+Your note: tornado-eth-0.1-31337-0x0d9805de030395ab9cc06ee6e7979fdfd458d7fe82f7245d98027f82bb1f2f58...
 Tornado ETH balance is 0
 Sender account ETH balance is 9999.981639925142638153
 Amount: 0.1
 Value: 100000000000000000
-Tornado: 0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9
 Tornado ETH balance is 0.1
 Sender account ETH balance is 9999.880127263981720901
+Deposit successful!
 ```
 
-To deposit an ERC20, the procedure is similar:
+To deposit an ERC20, pass the token address as the currency:
 
 ```bash
-node ./src/cli.js deposit <ERC20_ADDRESS> <DENOMINATION> --rpc <RPC_URL>
+uv run tornado-cli -r <RPC_URL> deposit <ERC20_ADDRESS> <DENOMINATION>
 ```
 
-and example with the deployed `MockERC20` and a denomination of `10000000000000000000` would result in the following output:
+which, with the deployed `ERC20Mock` and a denomination of `10000000000000000000`, prints:
 
 ```bash
-Your note: tornado-0x5fbdb2315678afecb367f032d93f642f64180aa3-10000000000000000000-31337-0x5755aea1746f6ca05c420f26e2ed7b4887aebba1583051a12693fa756950f2a2c5883febad091f98676c8b58a965f2d7de1b72db78e57acd0913a19d91db
-Tornado Token Balance is 0
-Sender account Token Balance is 0
-Minting some test tokens to deposit // THIS OCCURS BECAUSE OUR MOCK ERC20 IS DESIGNED TO MINT TOKENS IF THE DEPOSITOR HAS A BALANCE OF 0
-Current allowance is 0
+Your note: tornado-0x5fbdb2315678afecb367f032d93f642f64180aa3-10000000000000000000-31337-0x5755aea1...
+Minting some test tokens to deposit
 Approving tokens for deposit
 Submitting deposit transaction
-Tornado Token Balance is 10
-Sender account Token Balance is 0
+Deposit successful!
 ```
 
-Record the notes as they are the only way to withdraw the funds deposited in Tornado.
+Record the notes — they are the only way to withdraw the funds deposited in Tornado.
 
 #### Withdrawing funds from Tornado
 
-For the withdrawal, we will only need an aforementioned (unspent) note and a destination address. The writhdrawal is triggered by running:
+For a withdrawal you only need an (unspent) note and a destination address:
 
 ```bash
-node ./src/cli.js withdraw <NOTE> <DESTINATION_ADDRESS> --rpc <RPC_URL>
+uv run tornado-cli -r <RPC_URL> withdraw "<NOTE>" <DESTINATION_ADDRESS>
 ```
 
-(_To ensure privacy, change the private key specified in the .env file_).
+_To preserve privacy, withdraw from a different account than the one that deposited — change `PRIVATE_KEY` in `.env`, or unset it to use the local node's default account._
 
-If the `--quiet` flag is not provided, it will result in an output similar to this:
+The proof is generated and **verified locally with `groth16py` before submission** (so an invalid proof fails off-chain instead of reverting on-chain). Unless `--quiet` is passed:
 
 ```bash
 Getting current state from tornado contract
-Generating SNARK proof
-Proof time: 2.719s
+Generating SNARK proof (groth16py)
+Proof verified locally (groth16py)
 Submitting withdraw transaction
 The transaction hash is ...
 Done
 ```
 
-The procedure is exactly the same for ERC20 withdrawals.
+The procedure is identical for ERC20 withdrawals.
+
+#### Other commands
+
+- `uv run tornado-cli -r <RPC_URL> balance <ADDRESS> [<ERC20_ADDRESS>]` — check ETH / ERC20 balances.
+- `uv run tornado-cli -r <RPC_URL> compliance "<NOTE>"` — show a note's deposit and withdrawal history.
+- `uv run tornado-cli -r <RPC_URL> test` — automated deposit → withdraw round trip.
+- `uv run tornado-download` — fetch the circuit + keys from the `tornado-core` release (only needed if regenerating `build/circuits/`).
 
 ## Deployments
 
@@ -392,11 +403,11 @@ Chain data
 | Chain ID | 48898 |
 
 > [!NOTE]
-> Using the `cli.js` script by means of the public endpoint results in the following error:
+> Fetching deposit events over a public free-tier endpoint can fail with:
 > ```bash
 > Error: ranges over 10000 blocks are not supported on freetier
 > ```
-> A hacky workaround is modifying the starting query block (at [cli.js#L147](src/cli.js#L147)), but this error will start popping up again once 10000 blocks have passed since the deployment of the contracts.
+> The event scan starts at block 0 in `generate_merkle_proof` (`src/tornadopy/proof.py`). Narrowing its `from_block` works around this, but the error reappears once 10000 blocks have passed since the contracts were deployed.
 
 Contract Addresses
 
