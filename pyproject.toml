@@ -3,7 +3,7 @@ name = "tornadopy"
 version = "0.1.0"
 description = "Python-reimagined TornadoCash"
 authors = [
-    {name = "luksgrin", email = "luksgrin36.crypto@ud.me"}
+    {name = "luksgrin", email = "goilube@outlook.com"}
 ]
 license = {text = "MIT"}
 readme = "README.md"
@@ -19,6 +19,7 @@ dependencies = [
     "requests>=2.32.3,<3.0.0",
     "pedersenpy>=0.1.1",
     "groth16py>=0.1.0,<0.2.0",
+    "vyper>=0.4.3",
 ]
 
 [project.scripts]

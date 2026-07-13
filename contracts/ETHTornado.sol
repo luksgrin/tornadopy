@@ -30,7 +30,7 @@ contract ETHTornado is Tornado {
         internal
         override
     {
-        // sanity checks
+        // sanity checksLet
         require(msg.value == 0, "Message value is supposed to be zero for ETH instance");
         require(_refund == 0, "Refund value is supposed to be zero for ETH instance");
 

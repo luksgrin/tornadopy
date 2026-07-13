@@ -15,9 +15,11 @@ import {ERC20Tornado} from "../contracts/ERC20Tornado.sol";
 import {DeployVerifier} from "./Verifier.s.sol";
 import {DeployMiMCSponge} from "./MiMCSponge.s.sol";
 import {DeployETHTornado} from "./ETHTornado.s.sol";
+
+import {DeployETHTornadoVyper} from "./ETHTornadoVyper.s.sol";
 import {DeployERC20Tornado} from "./ERC20Tornado.s.sol";
 
-contract DeployProject is Script, DeployETHTornado, DeployERC20Tornado, DeployVerifier, DeployMiMCSponge {
+contract DeployProject is Script, DeployETHTornado, DeployERC20Tornado, DeployETHTornadoVyper, DeployVerifier, DeployMiMCSponge {
     function run() public pure override(DeployVerifier, DeployMiMCSponge) {
         revert("Run this script with flag `--sig run(address[],uint256[])` and provide ERC20 addresses and amounts");
     }
@@ -38,9 +40,16 @@ contract DeployProject is Script, DeployETHTornado, DeployERC20Tornado, DeployVe
         ERC20Tornado _erc20Tornado;
 
         // Deploy 4 Tornados with 0.1, 1, 10, 100 ETH
+        // for (uint8 i; i < 4; i++) {
+        //     _tornado =
+        //         deployETHTornado(IVerifier(address(verifier)), IHasher(address(hasher)), (0.1 ether) * (10 ** i), 20);
+        //     console.log("-> Tornado %s * 0.1 ETH deployed at: %s", (10 ** i), address(_tornado));
+        // }
+
+        // Deploy 4 Vyper Tornados with 0.1, 1, 10, 100 ETH
         for (uint8 i; i < 4; i++) {
             _tornado =
-                deployETHTornado(IVerifier(address(verifier)), IHasher(address(hasher)), (0.1 ether) * (10 ** i), 20);
+                deployETHTornadoVyper(IVerifier(address(verifier)), IHasher(address(hasher)), (0.1 ether) * (10 ** i), 20);
             console.log("-> Tornado %s * 0.1 ETH deployed at: %s", (10 ** i), address(_tornado));
         }
 
