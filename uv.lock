@@ -905,14 +905,14 @@ wheels = [
 
 [[package]]
 name = "groth16py"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/05/5f/bec8f49b7de000ad0e75d24cb430cca9c65ec7872c68a5337695fa5e43fa/groth16py-0.1.0.tar.gz", hash = "sha256:fa5a3609ceade8e8427c5d607e3bea33c1d4f773b5f29976172da5bfb8ffaeb0", size = 1544279, upload-time = "2026-07-12T09:38:23.343Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/13/35/ee51e02f14d27bcdf32ef69745630a2956b460611b6bdc2b6129f8214a72/groth16py-0.2.0.tar.gz", hash = "sha256:d815a9e92396d7b1cd6a6f936b38c361e4f8d53dd4a110c19cba05a53fcfcd8d", size = 1557003, upload-time = "2026-07-13T19:23:35.27Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bc/e9/e13953b73d53d504ea66d69c8a96033809dba3b23bb64ea7c01cfb6049c8/groth16py-0.1.0-cp39-abi3-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:18d070c4415809ac61549295c7d95971b2b3b46dacd1709275c364ab91a47d42", size = 13051259, upload-time = "2026-07-12T09:38:16.019Z" },
-    { url = "https://files.pythonhosted.org/packages/5c/44/44f7adcbf214105354640c256d38f467dedc8d7d3cc5cb9caf7571a0680e/groth16py-0.1.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:0a0141e334986d911a7c4c21b1ab8eddd77ad2c4821f4daf6bc9030dcbdcf126", size = 7237518, upload-time = "2026-07-12T09:38:18.074Z" },
-    { url = "https://files.pythonhosted.org/packages/f8/c4/79bd6a890c54497b852e757f56d780dc5ca035692e2bd39b6554529296e3/groth16py-0.1.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ee9334af580e7a0db319c2521f5136d2c84ebb1ed6937b0cc967fce6cd2a7c0f", size = 7662518, upload-time = "2026-07-12T09:38:19.904Z" },
-    { url = "https://files.pythonhosted.org/packages/67/c1/9401dd6bd38b98a6e989db02e63f29d048c4a63befb710cac97698f2eaa9/groth16py-0.1.0-cp39-abi3-win_amd64.whl", hash = "sha256:6caa4e3838cb065c995db9250e8d2a192fc2fdacef4618eb8bac0ce5765046ee", size = 7988304, upload-time = "2026-07-12T09:38:21.518Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/02/056951a33f4e5ab1c6afce94b332e1b6161b4b64087d0ea02abad9544193/groth16py-0.2.0-cp39-abi3-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:5851912a4c200237a147d4bbf6f6a98ad694068f10a745fcb3d412b373aa135b", size = 13066238, upload-time = "2026-07-13T19:23:27.033Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/89/2deabc20e538677f232a99031ef3d8a8d276c47eb1eb57ffbc800e2e35a5/groth16py-0.2.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:87c7e7f0852e949293938472c3a2b4c8c382c091e67ef7311f52d7f3c12d2018", size = 7243279, upload-time = "2026-07-13T19:23:29.519Z" },
+    { url = "https://files.pythonhosted.org/packages/84/10/9f9a11532505a08261b0f5aa01e6b0364c5fe3d7f649f689fa78ee65210e/groth16py-0.2.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:704b4a25a32d8d440127cd3b1fc456ad12a4417388623ce832329b70db0b9d1a", size = 7669644, upload-time = "2026-07-13T19:23:31.525Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/da/f05784debe95cf8443608aa4c93ff05bfdc8396c2f703b3d9bf075f84176/groth16py-0.2.0-cp39-abi3-win_amd64.whl", hash = "sha256:b8a6000b380e97bc6e33ab523ea0398d35c7bbd1f5010789060bac8c90a427cd", size = 7995971, upload-time = "2026-07-13T19:23:33.411Z" },
 ]
 
 [[package]]
@@ -1683,7 +1683,7 @@ requires-dist = [
     { name = "eth-account", specifier = ">=0.13.7,<0.14.0" },
     { name = "eth-typing", specifier = ">=5.2.1,<6.0.0" },
     { name = "eth-utils", specifier = ">=5.3.0,<6.0.0" },
-    { name = "groth16py", specifier = ">=0.1.0,<0.2.0" },
+    { name = "groth16py", specifier = ">=0.2.0,<0.3.0" },
     { name = "pedersenpy", specifier = ">=0.1.1" },
     { name = "py-ecc", specifier = ">=8.0.0,<9.0.0" },
     { name = "python-dotenv", specifier = ">=1.1.0,<2.0.0" },
