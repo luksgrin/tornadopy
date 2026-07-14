@@ -51,6 +51,11 @@ _RANGE_HINTS = ("block range", "too many results", "query returned more than", "
                 "limit exceeded", "response size", "-32701", "-32005", "exceed maximum",
                 "ranges over", "are not supported", "freetier")
 _RATE_HINTS = ("rate limit", "too many requests", "429", "request limit", "quota", "capacity")
+# Transient network/server errors — retry with backoff (a blip shouldn't kill a long scan).
+_NET_HINTS = ("connection aborted", "remote end closed", "connection reset", "read timed out",
+              "timed out", "timeout", "max retries", "temporarily unavailable", "gateway",
+              "service unavailable", "internal server error", "408", "500", "502", "503",
+              "504", "520", "521", "522", "524")
 
 
 class ThrottledHTTPProvider(Web3.HTTPProvider):
@@ -139,17 +144,17 @@ def fetch(w3, address, names, from_block, to_block, chunk, seen, events, on_flus
                 chunk = max(1, chunk // 2)
                 print(f"  range rejected at [{start},{end}] -> shrinking chunk to {chunk}", file=sys.stderr)
                 continue
-            if any(h in msg for h in _RATE_HINTS):
+            if any(h in msg for h in _RATE_HINTS) or any(h in msg for h in _NET_HINTS):
                 rate_retries += 1
                 if rate_retries > max_rate_retries:
-                    print(f"\n  rate limit / quota persists after {max_rate_retries} retries "
-                          f"-> stopping at block {last_scanned:,}; resume later with --resume",
+                    print(f"\n  rate-limit/quota/connection error persists after {max_rate_retries} "
+                          f"retries -> stopping at block {last_scanned:,}; resume later with --resume",
                           file=sys.stderr)
                     yield last_scanned
                     return
                 backoff = 5 * rate_retries
-                print(f"  rate-limited; sleeping {backoff}s (retry {rate_retries}/{max_rate_retries})",
-                      file=sys.stderr)
+                print(f"  transient error ({str(exc)[:60]}); sleeping {backoff}s "
+                      f"(retry {rate_retries}/{max_rate_retries})", file=sys.stderr)
                 time.sleep(backoff)
                 continue
             raise
@@ -181,6 +186,8 @@ def main(argv=None):
                    help="Consecutive rate-limit/quota hits before stopping gracefully (default 5).")
     p.add_argument("--user-agent", default=None,
                    help="Custom User-Agent header (some public RPCs, e.g. publicnode, require one).")
+    p.add_argument("--parquet", default=None,
+                   help="Also merge the results into this Parquet store (append + dedup) at the end.")
     p.add_argument("--resume")
     p.add_argument("--out")
     p.add_argument("--save-every", type=int, default=20)
@@ -253,6 +260,12 @@ def main(argv=None):
     deposits = sum(1 for e in events if e["event"] == "Deposit")
     print(f"done: {len(events):,} events ({deposits:,} deposits = tree leaves) "
           f"through block {state['lastScannedBlock']:,}\nwrote {out}")
+
+    if args.parquet:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from events_to_parquet import merge_into_parquet
+        df = merge_into_parquet(out, args.parquet)
+        print(f"parquet store updated: {args.parquet} ({len(df):,} rows)")
 
 
 if __name__ == "__main__":
