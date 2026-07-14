@@ -11,21 +11,17 @@ d888888P                                           dP              a88888b.     
    dP    `88888P' dP       dP    dP `88888P8 `88888P8 `88888P' 88  Y88888P' `88888P8 `88888P' dP    dP
 ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 
-Re-written to vyper from solidity. Behavior is unchanged.
+Re-implemented in Vyper. Behavior is unchanged.
 -- luksgrin, 2026-07-16
 """
 
 import MerkleTreeWithHistory
+import Verifier
+import IHasher
 
 initializes: MerkleTreeWithHistory
 
-interface IVerifier:
-    def verifyProof(
-        _proof: Bytes[512], # Generous upper bound for a Groth16 proof and public inputs
-        _input: uint256[6]
-    ) -> bool: nonpayable
-
-verifier: public(immutable(IVerifier))
+verifier: public(immutable(Verifier.__interface__))
 denomination: public(uint256)
 
 nullifierHashes: public(HashMap[bytes32, bool])
@@ -45,8 +41,8 @@ event Withdrawal:
 
 @deploy
 def __init__(
-    _verifier: IVerifier,
-    _hasher: MerkleTreeWithHistory.IHasher,
+    _verifier: Verifier.__interface__,
+    _hasher: IHasher,
     _denomination: uint256,
     _merkleTreeHeight: uint32
 ):
@@ -83,7 +79,7 @@ def _emit_deposit(_commitment: bytes32, _leaf_index: uint32):
     )
 
 def _withdraw_verify_and_spend(
-    _proof: Bytes[512],
+    _proof: Bytes[256],
     _root: bytes32,
     _nullifier_hash: bytes32,
     _recipient: address,
@@ -103,7 +99,7 @@ def _withdraw_verify_and_spend(
     assert _fee <= self.denomination, "Fee exceeds transfer value"
     assert not self.nullifierHashes[_nullifier_hash], "The note has been already spent"
     assert MerkleTreeWithHistory._is_known_root(_root), "Cannot find your merkle root" # Make sure to use a recent one
-    assert extcall verifier.verifyProof(
+    assert staticcall verifier.verifyProof(
         _proof,
         [
             convert(_root, uint256),

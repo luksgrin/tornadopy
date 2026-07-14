@@ -11,16 +11,17 @@ d888888P                                           dP              a88888b.     
    dP    `88888P' dP       dP    dP `88888P8 `88888P8 `88888P' 88  Y88888P' `88888P8 `88888P' dP    dP
 ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 
-Re-written to vyper from solidity. Behavior is unchanged.
+Re-implemented in Vyper. Behavior is unchanged.
 -- luksgrin, 2026-07-16
 """
 
 import Tornado
+import IHasher
 
 initializes: Tornado
 
 # Expose the inherited surface (base Tornado + the Merkle tree it initializes) on this
-# concrete contract, mirroring Solidity's inheritance: isSpent, isKnownRoot, getLastRoot,
+# concrete contract, mirroring the original contract inheritance: isSpent, isKnownRoot, getLastRoot,
 # denomination, and the public getters.
 exports: (
     Tornado.__interface__,
@@ -29,8 +30,8 @@ exports: (
 
 @deploy
 def __init__(
-    _verifier: Tornado.IVerifier,
-    _hasher: Tornado.MerkleTreeWithHistory.IHasher,
+    _verifier: Tornado.Verifier.__interface__,
+    _hasher: IHasher,
     _denomination: uint256,
     _merkleTreeHeight: uint32
 ):
@@ -52,7 +53,7 @@ def deposit(_commitment: bytes32):
 @payable
 @nonreentrant
 def withdraw(
-    _proof: Bytes[512],
+    _proof: Bytes[256],
     _root: bytes32,
     _nullifier_hash: bytes32,
     _recipient: address,

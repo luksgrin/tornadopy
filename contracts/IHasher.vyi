@@ -1,0 +1,8 @@
+# IHasher — interface of the MiMCSponge hasher (raw circom runtime bytecode).
+# Mirrors the `interface IHasher` declared inline in MerkleTreeWithHistory.vy, exposed as a
+# standalone `.vyi` so a deployed MiMCSponge can be bound to it at runtime (boa.load_vyi).
+
+@external
+@pure
+def MiMCSponge(in_xL: uint256, in_xR: uint256) -> (uint256, uint256):
+    ...

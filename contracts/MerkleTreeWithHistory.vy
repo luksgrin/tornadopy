@@ -11,12 +11,11 @@ d888888P                                           dP              a88888b.     
    dP    `88888P' dP       dP    dP `88888P8 `88888P8 `88888P' 88  Y88888P' `88888P8 `88888P' dP    dP
 ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 
-Re-written to vyper from solidity. Behavior is unchanged.
+Re-implemented in Vyper. Behavior is unchanged.
 -- luksgrin, 2026-07-16
 """
 
-interface IHasher:
-    def MiMCSponge(in_xL: uint256, in_xR: uint256) -> (uint256, uint256): pure
+import IHasher
 
 FIELD_SIZE: public(constant(uint256)) = 21888242871839275222246405745257275088548364400416034343698204186575808495617
 ZERO_VALUE: public(constant(uint256)) = 21663839004416932945382355908790599225266501822907911457504978515578255421292 # = keccak256("tornado") % FIELD_SIZE
