@@ -1,0 +1,59 @@
+from script.runtime_bytecode_handler import RuntimeBytecodeHandler
+from contracts import Verifier, ETHTornado, ERC20Tornado
+
+DAI_ADDRESS = "0x6b175474e89094c44da98b954eedeac495271d0f"
+
+def load_mimcSponge():
+    # The MiMCSponge contract is raw circom runtime bytecode (no source), so we bind it to the
+    # IHasher interface file to get an interfaceable, callable contract handle.
+    return RuntimeBytecodeHandler(
+        "contracts/MiMCSponge_bytecode.json",
+        interface_path="contracts/IHasher.vyi",
+    ) # interfaceable ABIContract
+
+def deploy():
+
+    deployed_contracts = {}
+
+    mimcSponge = load_mimcSponge().deploy()
+    print(f"MiMCSponge deployed at: {mimcSponge.address}")
+
+    deployed_contracts["MiMCSponge"] = mimcSponge
+
+    verifier = Verifier.deploy()
+    print(f"Verifier deployed at: {verifier.address}")
+
+    deployed_contracts["Verifier"] = verifier
+
+    for i in range(4):
+        # Deploy ETH Tornado
+        _eth_denomination = 0.1*(10**i)
+        eth_tornado = ETHTornado.deploy(
+            verifier.address,
+            mimcSponge.address,
+            int(1e17*_eth_denomination), # 0.1 ETH, 1 ETH, 10 ETH, 100 ETH
+            20
+        )
+        __eth_denomination = int(_eth_denomination) if _eth_denomination >= 1 else _eth_denomination
+        print(f"ETHTornado of {__eth_denomination} ETH deployed at: {eth_tornado.address}")
+
+        deployed_contracts[f"{__eth_denomination}ETHTornado"] = eth_tornado
+
+        # Deploy ERC20 Tornado (of DAI)
+        _erc20_denomination = int(10**i)
+        erc20_tornado = ERC20Tornado.deploy(
+            verifier.address,
+            mimcSponge.address,
+            int(1e18*_erc20_denomination), # 1 DAI, 10 DAI, 100 DAI, 1000 DAI
+            20,
+            DAI_ADDRESS
+        )
+        print(f"ERC20Tornado of {_erc20_denomination} DAI deployed at: {erc20_tornado.address}")
+
+        deployed_contracts[f"{_erc20_denomination}DAITornado"] = erc20_tornado
+    
+    return deployed_contracts
+
+def moccasin_main():
+    return deploy()
+
