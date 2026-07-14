@@ -31,7 +31,7 @@ def deploy(erc20_token=DAI_ADDRESS):
         eth_tornado = ETHTornado.deploy(
             verifier.address,
             mimcSponge.address,
-            int(1e17*_eth_denomination), # 0.1 ETH, 1 ETH, 10 ETH, 100 ETH
+            10 ** (17 + i), # 0.1 ETH, 1 ETH, 10 ETH, 100 ETH (in wei)
             20
         )
         __eth_denomination = int(_eth_denomination) if _eth_denomination >= 1 else _eth_denomination
@@ -44,7 +44,7 @@ def deploy(erc20_token=DAI_ADDRESS):
         erc20_tornado = ERC20Tornado.deploy(
             verifier.address,
             mimcSponge.address,
-            int(1e18*_erc20_denomination), # 1 DAI, 10 DAI, 100 DAI, 1000 DAI
+            10**18 * _erc20_denomination, # 1 DAI, 10 DAI, 100 DAI, 1000 DAI (in base units)
             20,
             erc20_token
         )
