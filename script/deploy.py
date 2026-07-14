@@ -11,7 +11,7 @@ def load_mimcSponge():
         interface_path="contracts/IHasher.vyi",
     ) # interfaceable ABIContract
 
-def deploy():
+def deploy(erc20_token=DAI_ADDRESS):
 
     deployed_contracts = {}
 
@@ -46,7 +46,7 @@ def deploy():
             mimcSponge.address,
             int(1e18*_erc20_denomination), # 1 DAI, 10 DAI, 100 DAI, 1000 DAI
             20,
-            DAI_ADDRESS
+            erc20_token
         )
         print(f"ERC20Tornado of {_erc20_denomination} DAI deployed at: {erc20_tornado.address}")
 
