@@ -16,7 +16,7 @@ Re-implemented in Vyper. Behavior is unchanged.
 """
 
 import Tornado
-import IHasher
+from interfaces import IHasher
 from ethereum.ercs import IERC20
 
 initializes: Tornado

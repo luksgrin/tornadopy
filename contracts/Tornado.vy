@@ -17,7 +17,7 @@ Re-implemented in Vyper. Behavior is unchanged.
 
 import MerkleTreeWithHistory
 import Verifier
-import IHasher
+from interfaces import IHasher
 
 initializes: MerkleTreeWithHistory
 

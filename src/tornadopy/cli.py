@@ -312,7 +312,7 @@ def test(ctx):
     boa.env.set_balance(boa.env.eoa, 10**20)
     hasher = RuntimeBytecodeHandler(
         str(_CONTRACTS / "MiMCSponge_bytecode.json"),
-        interface_path=str(_CONTRACTS / "IHasher.vyi"),
+        interface_path=str(_CONTRACTS / "interfaces" / "IHasher.vyi"),
     ).deploy()
     verifier = boa.load(str(_CONTRACTS / "Verifier.vy"))
     denomination = from_decimals("0.1", 18)
