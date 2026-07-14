@@ -12,7 +12,7 @@ Only ``Deposit`` is needed for the tree (``commitment`` + ``leafIndex``). ``With
 optional (``nullifierHash``, for spent-tracking); the contract itself answers ``isSpent()``.
 
 Usage:
-    uv run python scripts/fetch_tornado_events.py <ADDRESS> --chain-id 1 --rpc <URL> [options]
+    uv run python script/fetch_tornado_events.py <ADDRESS> --chain-id 1 --rpc <URL> [options]
 
 Options:
     --rpc URL            JSON-RPC endpoint (else env RPC_URL).
@@ -48,8 +48,29 @@ ABI = [
 
 # Substrings that signal "block range / result set too big" — shrink the window and retry.
 _RANGE_HINTS = ("block range", "too many results", "query returned more than", "range is too large",
-                "limit exceeded", "response size", "-32701", "-32005", "exceed maximum")
-_RATE_HINTS = ("rate limit", "too many requests", "429")
+                "limit exceeded", "response size", "-32701", "-32005", "exceed maximum",
+                "ranges over", "are not supported", "freetier")
+_RATE_HINTS = ("rate limit", "too many requests", "429", "request limit", "quota", "capacity")
+
+
+class ThrottledHTTPProvider(Web3.HTTPProvider):
+    """HTTPProvider that enforces a minimum interval between *every* JSON-RPC request.
+
+    Keeps the whole run under a requests-per-minute budget (e.g. a free-tier node), across
+    getLogs plus every other call (chainId, blockNumber, ...).
+    """
+    def __init__(self, *args, min_interval=0.0, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._min_interval = min_interval
+        self._last = 0.0
+
+    def make_request(self, method, params):
+        if self._min_interval:
+            wait = self._min_interval - (time.monotonic() - self._last)
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.monotonic()
+        return super().make_request(method, params)
 
 
 def _minimal(ev, name):
@@ -89,13 +110,19 @@ def _save(path, state):
     os.replace(tmp, path)
 
 
-def fetch(w3, address, names, from_block, to_block, chunk, seen, events, on_flush):
-    """Scan [from_block, to_block] in shrinking chunks; append new events. Returns lastScanned."""
+def fetch(w3, address, names, from_block, to_block, chunk, seen, events, on_flush,
+          max_rate_retries=5):
+    """Scan [from_block, to_block] in shrinking chunks; append new events. Returns lastScanned.
+
+    On persistent rate-limiting / quota exhaustion (more than `max_rate_retries` consecutive
+    hits) it stops gracefully so the caller can save and the run can be resumed later.
+    """
     contract = w3.eth.contract(address=Web3.to_checksum_address(address), abi=ABI)
     handlers = {n: getattr(contract.events, n) for n in names}
     last_scanned = from_block - 1
     start = from_block
     chunks = 0
+    rate_retries = 0
     while start <= to_block:
         end = min(start + chunk - 1, to_block)
         try:
@@ -113,10 +140,20 @@ def fetch(w3, address, names, from_block, to_block, chunk, seen, events, on_flus
                 print(f"  range rejected at [{start},{end}] -> shrinking chunk to {chunk}", file=sys.stderr)
                 continue
             if any(h in msg for h in _RATE_HINTS):
-                print("  rate-limited; sleeping 3s", file=sys.stderr)
-                time.sleep(3)
+                rate_retries += 1
+                if rate_retries > max_rate_retries:
+                    print(f"\n  rate limit / quota persists after {max_rate_retries} retries "
+                          f"-> stopping at block {last_scanned:,}; resume later with --resume",
+                          file=sys.stderr)
+                    yield last_scanned
+                    return
+                backoff = 5 * rate_retries
+                print(f"  rate-limited; sleeping {backoff}s (retry {rate_retries}/{max_rate_retries})",
+                      file=sys.stderr)
+                time.sleep(backoff)
                 continue
             raise
+        rate_retries = 0
         last_scanned = end
         start = end + 1
         chunks += 1
@@ -138,6 +175,12 @@ def main(argv=None):
     p.add_argument("--from-block", type=int, default=None)
     p.add_argument("--to-block", type=int, default=None)
     p.add_argument("--chunk", type=int, default=45000)
+    p.add_argument("--rate", type=float, default=None,
+                   help="Max JSON-RPC requests per minute (throttle every call). Default: no limit.")
+    p.add_argument("--max-rate-retries", type=int, default=5,
+                   help="Consecutive rate-limit/quota hits before stopping gracefully (default 5).")
+    p.add_argument("--user-agent", default=None,
+                   help="Custom User-Agent header (some public RPCs, e.g. publicnode, require one).")
     p.add_argument("--resume")
     p.add_argument("--out")
     p.add_argument("--save-every", type=int, default=20)
@@ -150,12 +193,17 @@ def main(argv=None):
         if n not in ("Deposit", "Withdrawal"):
             p.error(f"unknown event {n!r} (supported: Deposit, Withdrawal)")
 
-    # Some public RPCs (e.g. publicnode) 403 the default python-requests User-Agent, so set a
-    # browser-like UA and a generous timeout for the deep-history getLogs calls.
-    w3 = Web3(Web3.HTTPProvider(args.rpc, request_kwargs={
-        "timeout": 120,
-        "headers": {"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"},
+    # Generous timeout for deep-history getLogs. A custom User-Agent is opt-in via --user-agent
+    # (some RPCs, e.g. publicnode, 403 the default python-requests UA; others reject browser UAs).
+    headers = {"Content-Type": "application/json"}
+    if args.user_agent:
+        headers["User-Agent"] = args.user_agent
+    min_interval = (60.0 / args.rate) if args.rate else 0.0
+    w3 = Web3(ThrottledHTTPProvider(args.rpc, min_interval=min_interval, request_kwargs={
+        "timeout": 120, "headers": headers,
     }))
+    if args.rate:
+        print(f"throttling to <= {args.rate:g} requests/minute ({min_interval:.2f}s between calls)")
     if not w3.is_connected():
         p.error(f"cannot connect to {args.rpc}")
     net = w3.eth.chain_id
@@ -193,7 +241,7 @@ def main(argv=None):
         print("nothing to fetch (already up to date)")
     else:
         for last_scanned in fetch(w3, address, names, from_block, to_block, args.chunk,
-                                  seen, events, args.save_every):
+                                  seen, events, args.save_every, args.max_rate_retries):
             state["lastScannedBlock"] = last_scanned
             state["events"] = events
             _save(out, state)
