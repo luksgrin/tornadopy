@@ -1,8 +1,9 @@
-"""Helper utilities ported from cli.js (formatting, note parsing, balances)."""
+"""Helper utilities: note parsing/formatting and balance printing (boa-based)."""
 import re
-import time
 from decimal import Decimal
-from web3 import Web3
+
+import boa
+from eth_utils import to_checksum_address
 
 from .crypto import create_deposit
 
@@ -13,7 +14,7 @@ _NOTE_RE = re.compile(
 
 
 def to_hex(number, length=32):
-    """Big-endian hex string padded to `length` bytes (cli.js ``toHex``)."""
+    """Big-endian hex string padded to `length` bytes."""
     if isinstance(number, (bytes, bytearray)):
         raw = bytes(number).hex()
     else:
@@ -21,16 +22,16 @@ def to_hex(number, length=32):
     return "0x" + raw.rjust(length * 2, "0")
 
 
-def print_eth_balance(web3, address, name):
-    """Print ETH balance for an address."""
-    balance = web3.eth.get_balance(Web3.to_checksum_address(address))
-    print(f"{name} ETH balance is {web3.from_wei(balance, 'ether')}")
+def print_eth_balance(address, name):
+    """Print the ETH balance of an address (reads the active boa env)."""
+    balance = boa.env.get_balance(to_checksum_address(address))
+    print(f"{name} ETH balance is {to_decimals(balance, 18)}")
 
 
-def print_erc20_balance(web3, erc20_contract, address, name):
-    """Print ERC20 token balance for an address."""
-    balance = erc20_contract.functions.balanceOf(Web3.to_checksum_address(address)).call()
-    print(f"{name} Token Balance is {web3.from_wei(balance, 'ether')}")
+def print_erc20_balance(erc20, address, name):
+    """Print the ERC20 token balance of an address (`erc20` is a boa contract)."""
+    balance = erc20.balanceOf(to_checksum_address(address))
+    print(f"{name} Token Balance is {to_decimals(balance, 18)}")
 
 
 def from_decimals(amount, decimals=18):
@@ -42,7 +43,7 @@ def from_decimals(amount, decimals=18):
 
 
 def to_decimals(value, decimals=18, fixed=None):
-    """Convert base units back to a human-readable string (cli.js ``toDecimals``)."""
+    """Convert base units back to a human-readable string."""
     value = Decimal(int(value)) / (Decimal(10) ** decimals)
     text = format(value.normalize(), "f")
     if fixed is not None:
@@ -50,23 +51,10 @@ def to_decimals(value, decimals=18, fixed=None):
     return text
 
 
-def wait_for_tx_receipt(web3, tx_hash, attempts=60, delay=1):
-    """Poll for a transaction receipt until it is mined."""
-    for _ in range(attempts):
-        try:
-            receipt = web3.eth.get_transaction_receipt(tx_hash)
-        except Exception:
-            receipt = None
-        if receipt is not None and receipt.get("blockNumber") is not None:
-            return receipt
-        time.sleep(delay)
-    raise TimeoutError(f"Transaction {to_hex(tx_hash)} was not mined after {attempts} attempts")
-
-
 def parse_note(note_string):
     """Parse a Tornado note into (currency, amount, net_id, deposit).
 
-    Mirrors cli.js ``parseNote``; raises ValueError on malformed input.
+    Raises ValueError on malformed input.
     """
     match = _NOTE_RE.search(note_string)
     if not match:
@@ -86,5 +74,5 @@ def parse_note(note_string):
 
 
 def build_note(currency, amount, net_id, preimage):
-    """Assemble the note string for a freshly created deposit (cli.js ``deposit``)."""
+    """Assemble the note string for a freshly created deposit."""
     return f"tornado-{currency}-{amount}-{net_id}-{to_hex(preimage, 62)}"

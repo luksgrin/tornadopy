@@ -1,87 +1,61 @@
-"""Minimal standalone deposit+withdraw demo, ported from src/minimal-demo.js.
+"""Minimal standalone deposit+withdraw demo, fully in-process via boa.
 
-Configure via env vars, then run ``tornado-demo``. It deposits one note and
-immediately withdraws it back to the sender.
+Run ``tornado-demo``. It deploys a fresh ETH Tornado stack (MiMCSponge hasher,
+Groth16 verifier, ETHTornado), deposits one note, then immediately withdraws it to a
+fresh recipient — a self-contained proof that the whole pipeline works, no chain needed.
 """
-import os
+import sys
+from pathlib import Path
 
-from dotenv import load_dotenv
-from eth_account import Account
-from web3 import Web3
+import boa
 
 from .crypto import create_deposit
 from .proof import generate_proof
-from .utils import build_note, from_decimals, parse_note, wait_for_tx_receipt
+from .utils import build_note, from_decimals, parse_note, to_decimals
 
-load_dotenv()
-
-RPC_URL = os.getenv("RPC_URL", "https://kovan.infura.io/v3/0279e3bdf3ee49d0b547c643c2ef78ef")
-PRIVATE_KEY = os.getenv("PRIVATE_KEY", "ad5b6eb7ee88173fa43dedcff8b1d9024d03f6307a1143ecf04bea8ed40f283f")
-CONTRACT_ADDRESS = os.getenv("DEMO_CONTRACT", "0xD6a6AC46d02253c938B96D12BE439F570227aE8E")
-AMOUNT = os.getenv("DEMO_AMOUNT", "1")
-
-_ABI_PATH = "ETHTornado.sol/ETHTornado.json"
-
-
-def _load_abi():
-    import json
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[2]
-    with open(root / "out" / _ABI_PATH) as fh:
-        return json.load(fh)["abi"]
+_ROOT = Path(__file__).resolve().parents[2]
+_CONTRACTS = _ROOT / "contracts"
+AMOUNT = "0.1"
 
 
 def main():
-    web3 = Web3(Web3.HTTPProvider(RPC_URL))
-    if not web3.is_connected():
-        raise SystemExit(f"Failed to connect to {RPC_URL}")
+    sys.path.insert(0, str(_ROOT))
+    from script.runtime_bytecode_handler import RuntimeBytecodeHandler
 
-    net_id = web3.eth.chain_id
-    account = Account.from_key(PRIVATE_KEY)
-    contract = web3.eth.contract(
-        address=Web3.to_checksum_address(CONTRACT_ADDRESS), abi=_load_abi()
-    )
-
-    ctx = {
-        "web3": web3, "net_id": net_id, "is_local": net_id > 42,
-        "account": account.address, "private_key": PRIVATE_KEY, "tornado": contract, "erc20": None,
-    }
+    boa.env.set_balance(boa.env.eoa, 10**20)
+    hasher = RuntimeBytecodeHandler(
+        str(_CONTRACTS / "MiMCSponge_bytecode.json"),
+        interface_path=str(_CONTRACTS / "IHasher.vyi"),
+    ).deploy()
+    verifier = boa.load(str(_CONTRACTS / "Verifier.vy"))
+    denomination = from_decimals(AMOUNT, 18)
+    tornado = boa.load(str(_CONTRACTS / "ETHTornado.vy"), verifier.address, hasher.address, denomination, 20)
+    net_id = boa.env.evm.patch.chain_id
 
     # Deposit
     deposit = create_deposit()
     note = build_note("eth", AMOUNT, net_id, deposit["preimage"])
     print("Sending deposit transaction...")
-    value = from_decimals(AMOUNT, 18)
-    tx = contract.functions.deposit(deposit["commitment"].to_bytes(32, "big")).build_transaction({
-        "from": account.address, "value": value, "gas": 2_000_000,
-        "nonce": web3.eth.get_transaction_count(account.address), "chainId": net_id,
-    })
-    signed = web3.eth.account.sign_transaction(tx, PRIVATE_KEY)
-    tx_hash = web3.eth.send_raw_transaction(signed.raw_transaction)
-    wait_for_tx_receipt(web3, tx_hash)
+    tornado.deposit(deposit["commitment"].to_bytes(32, "big"), value=denomination)
     print(f"Deposited note: {note}")
 
     # Withdraw
     parsed = parse_note(note)
-    proof_data = generate_proof(contract, parsed["deposit"], account.address)
+    recipient = boa.env.generate_address()
+    proof_data = generate_proof(tornado, parsed["deposit"], str(recipient))
+    args = proof_data["proof"], proof_data["args"]
     print("Sending withdrawal transaction...")
-    args = proof_data["args"]
-    wtx = contract.functions.withdraw(
-        Web3.to_bytes(hexstr=proof_data["proof"]),
-        Web3.to_bytes(hexstr=args[0]),
-        Web3.to_bytes(hexstr=args[1]),
-        Web3.to_checksum_address(args[2]),
-        Web3.to_checksum_address(args[3]),
-        int(args[4], 16),
-        int(args[5], 16),
-    ).build_transaction({
-        "from": account.address, "gas": 1_000_000,
-        "nonce": web3.eth.get_transaction_count(account.address), "chainId": net_id,
-    })
-    signed_w = web3.eth.account.sign_transaction(wtx, PRIVATE_KEY)
-    w_hash = web3.eth.send_raw_transaction(signed_w.raw_transaction)
-    wait_for_tx_receipt(web3, w_hash)
-    print("Done")
+    proof, pub = args
+    tornado.withdraw(
+        bytes.fromhex(proof[2:]),
+        bytes.fromhex(pub[0][2:]),
+        bytes.fromhex(pub[1][2:]),
+        recipient,
+        "0x0000000000000000000000000000000000000000",
+        int(pub[4], 16),
+        int(pub[5], 16),
+    )
+    print(f"Done — recipient {recipient} received {to_decimals(boa.env.get_balance(recipient), 18)} ETH")
 
 
 if __name__ == "__main__":

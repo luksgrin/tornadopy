@@ -1,128 +1,117 @@
 #!/usr/bin/env python3
-"""Tornado Cash command-line client, ported from src/cli.js."""
+"""Tornado Cash command-line client — all chain interaction via titanoboa (boa)."""
 import json
 import os
-from datetime import datetime, timezone
+import sys
 from pathlib import Path
 
+import boa
 import click
 import requests
 from dotenv import load_dotenv
 from eth_account import Account
-from web3 import Web3
+from eth_utils import to_checksum_address
 
 from .config import get_config
 from .crypto import create_deposit
-from .proof import generate_proof
+from .proof import fetch_deposit_leaves, generate_proof
 from .utils import (
     build_note,
     from_decimals,
     parse_note,
     print_erc20_balance,
     print_eth_balance,
+    to_decimals,
     to_hex,
-    wait_for_tx_receipt,
 )
 
 load_dotenv()
 
 _ROOT = Path(__file__).resolve().parents[2]
-_ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+_CONTRACTS = _ROOT / "contracts"
+
+# Minimal ERC20 ABI for the deposit flow (mint is only used against local test tokens).
+_ERC20_ABI = [
+    {"type": "function", "name": "balanceOf", "stateMutability": "view",
+     "inputs": [{"name": "a", "type": "address"}], "outputs": [{"name": "", "type": "uint256"}]},
+    {"type": "function", "name": "allowance", "stateMutability": "view",
+     "inputs": [{"name": "o", "type": "address"}, {"name": "s", "type": "address"}],
+     "outputs": [{"name": "", "type": "uint256"}]},
+    {"type": "function", "name": "approve", "stateMutability": "nonpayable",
+     "inputs": [{"name": "s", "type": "address"}, {"name": "v", "type": "uint256"}],
+     "outputs": [{"name": "", "type": "bool"}]},
+    {"type": "function", "name": "mint", "stateMutability": "nonpayable",
+     "inputs": [{"name": "a", "type": "address"}, {"name": "v", "type": "uint256"}], "outputs": []},
+]
 
 
-def _abi(artifact):
-    with open(_ROOT / "out" / artifact) as fh:
-        return json.load(fh)["abi"]
+def _chain_id():
+    try:
+        return boa.env.get_chain_id()          # NetworkEnv (live RPC)
+    except AttributeError:
+        return boa.env.evm.patch.chain_id      # in-process pyevm
+
+
+def _tornado_at(address, currency):
+    """Bind a deployed Tornado instance to its Vyper ABI at `address`."""
+    src = "ETHTornado.vy" if currency == "eth" else "ERC20Tornado.vy"
+    return boa.load_partial(str(_CONTRACTS / src)).at(to_checksum_address(address))
+
+
+def _erc20_at(address):
+    return boa.loads_abi(json.dumps(_ERC20_ABI), name="ERC20").at(to_checksum_address(address))
 
 
 def initialize(rpc, currency, amount, note_net_id=None):
-    """Connect to the node and resolve the tornado (and optional ERC20) contracts."""
-    rpc = rpc or os.getenv("RPC_URL", "http://localhost:8545")
-    web3 = Web3(Web3.HTTPProvider(rpc))
-    if not web3.is_connected():
-        raise click.ClickException(f"Failed to connect to Ethereum node at {rpc}")
+    """Set up the boa env and resolve the Tornado (and optional ERC20) contracts."""
+    rpc = rpc or os.getenv("RPC_URL")
+    if rpc:
+        boa.set_network_env(rpc)
+        private_key = os.getenv("PRIVATE_KEY")
+        if not private_key:
+            raise click.ClickException("PRIVATE_KEY environment variable is not set")
+        boa.env.add_account(Account.from_key(private_key), force_eoa=True)
 
-    net_id = web3.eth.chain_id
+    net_id = _chain_id()
     if note_net_id is not None and int(note_net_id) != net_id:
         raise click.ClickException(
             "This note is for a different network. Specify the --rpc option explicitly."
         )
 
+    account = boa.env.eoa
+    if account is None:
+        raise click.ClickException("No account available; set PRIVATE_KEY and pass --rpc")
+
     config = get_config(net_id)
-    is_local = net_id > 42
-
-    private_key = os.getenv("PRIVATE_KEY")
-    if private_key:
-        account = Account.from_key(private_key).address
-    elif is_local:
-        accounts = web3.eth.accounts
-        if not accounts:
-            raise click.ClickException("No unlocked accounts available on the local node")
-        account = accounts[0]
-    else:
-        raise click.ClickException("PRIVATE_KEY environment variable is not set")
-
-    if currency == "eth":
-        try:
-            tornado_address = config["eth"]["instanceAddress"][amount]
-        except KeyError:
-            raise click.ClickException(
-                "There is no such tornado instance, check the currency and amount you provide"
-            )
-    else:
-        try:
-            tornado_address = config[currency]["instanceAddress"][amount]
-        except KeyError:
-            raise click.ClickException(
-                "There is no such tornado instance, check the currency and amount you provide"
-            )
-
-    tornado = web3.eth.contract(
-        address=Web3.to_checksum_address(tornado_address), abi=_abi("ETHTornado.sol/ETHTornado.json")
-    )
-    erc20 = None
-    if currency != "eth":
-        erc20 = web3.eth.contract(
-            address=Web3.to_checksum_address(currency), abi=_abi("ERC20Mock.sol/ERC20Mock.json")
+    key = "eth" if currency == "eth" else currency
+    try:
+        tornado_address = config[key]["instanceAddress"][amount]
+    except (KeyError, TypeError):
+        raise click.ClickException(
+            "There is no such tornado instance, check the currency and amount you provide"
         )
 
+    tornado = _tornado_at(tornado_address, currency)
+    erc20 = None
+    if currency != "eth":
+        token = config.get(currency, {}).get("tokenAddress", currency)
+        erc20 = _erc20_at(token)
+
     return {
-        "web3": web3,
         "net_id": net_id,
-        "is_local": is_local,
-        "account": Web3.to_checksum_address(account),
-        "private_key": private_key,
+        "is_local": net_id > 42,
+        "account": account,
         "tornado": tornado,
         "erc20": erc20,
+        "rpc": rpc,
     }
-
-
-def _send(ctx, func, value=0, gas=2_000_000):
-    """Send a contract call, signing with PRIVATE_KEY or via an unlocked account."""
-    web3 = ctx["web3"]
-    if ctx["private_key"]:
-        tx = func.build_transaction({
-            "from": ctx["account"],
-            "value": value,
-            "gas": gas,
-            "nonce": web3.eth.get_transaction_count(ctx["account"]),
-            "chainId": ctx["net_id"],
-        })
-        signed = web3.eth.account.sign_transaction(tx, ctx["private_key"])
-        tx_hash = web3.eth.send_raw_transaction(signed.raw_transaction)
-    else:
-        tx_hash = func.transact({"from": ctx["account"], "value": value, "gas": gas})
-    return wait_for_tx_receipt(web3, tx_hash)
 
 
 def do_deposit(ctx, currency, amount, quiet=False):
     """Create a note and submit a deposit; returns the note string."""
     deposit = create_deposit()
     note = build_note(currency, amount, ctx["net_id"], deposit["preimage"])
-    if quiet:
-        click.echo(note)
-    else:
-        click.echo(f"Your note: {note}")
+    click.echo(note if quiet else f"Your note: {note}")
 
     tornado = ctx["tornado"]
     commitment = deposit["commitment"].to_bytes(32, "big")
@@ -130,14 +119,14 @@ def do_deposit(ctx, currency, amount, quiet=False):
     if currency == "eth":
         value = from_decimals(amount, 18)
         if not quiet:
-            print_eth_balance(ctx["web3"], tornado.address, "Tornado")
-            print_eth_balance(ctx["web3"], ctx["account"], "Sender account")
+            print_eth_balance(tornado.address, "Tornado")
+            print_eth_balance(ctx["account"], "Sender account")
             click.echo(f"Amount: {amount}")
             click.echo(f"Value: {value}")
-        receipt = _send(ctx, tornado.functions.deposit(commitment), value=value)
+        tornado.deposit(commitment, value=value)
         if not quiet:
-            print_eth_balance(ctx["web3"], tornado.address, "Tornado")
-            print_eth_balance(ctx["web3"], ctx["account"], "Sender account")
+            print_eth_balance(tornado.address, "Tornado")
+            print_eth_balance(ctx["account"], "Sender account")
     else:
         erc20 = ctx["erc20"]
         if erc20 is None:
@@ -147,23 +136,22 @@ def do_deposit(ctx, currency, amount, quiet=False):
             if not quiet:
                 click.echo("Minting some test tokens to deposit")
             try:
-                _send(ctx, erc20.functions.mint(ctx["account"], base_amount))
+                erc20.mint(ctx["account"], base_amount)
             except Exception:
                 click.echo(
-                    f"Error minting tokens. Check that the ERC20 at {currency} has a public "
-                    f"mint(address,uint256)."
+                    "Error minting tokens. Check that the ERC20 has a public "
+                    "mint(address,uint256)."
                 )
-        allowance = erc20.functions.allowance(ctx["account"], tornado.address).call()
-        if allowance < base_amount:
+        if erc20.allowance(ctx["account"], tornado.address) < base_amount:
             if not quiet:
                 click.echo("Approving tokens for deposit")
-            _send(ctx, erc20.functions.approve(tornado.address, base_amount), gas=1_000_000)
+            erc20.approve(tornado.address, base_amount)
         if not quiet:
             click.echo("Submitting deposit transaction")
-        receipt = _send(ctx, tornado.functions.deposit(commitment))
+        tornado.deposit(commitment)
 
     if not quiet:
-        click.echo("Deposit successful!" if receipt["status"] == 1 else "Deposit failed!")
+        click.echo("Deposit successful!")
     return note
 
 
@@ -172,8 +160,8 @@ def do_withdraw(ctx, deposit, currency, amount, recipient, relayer_url=None, ref
     if currency == "eth" and refund != "0":
         raise click.ClickException("The ETH refund is supposed to be 0 for ETH withdrawals")
     refund_wei = from_decimals(refund, 18)
-    web3 = ctx["web3"]
-    recipient = Web3.to_checksum_address(recipient)
+    recipient = to_checksum_address(recipient)
+    tornado = ctx["tornado"]
 
     if relayer_url:
         if relayer_url.endswith(".eth"):
@@ -182,77 +170,59 @@ def do_withdraw(ctx, deposit, currency, amount, recipient, relayer_url=None, ref
         relayer_address = status["relayerAddress"]
         click.echo(f"Relay address: {relayer_address}")
         proof_data = generate_proof(
-            ctx["tornado"], deposit, recipient, relayer=relayer_address, refund=refund_wei, quiet=quiet
+            tornado, deposit, recipient, relayer=relayer_address, refund=refund_wei, quiet=quiet
         )
         click.echo("Sending withdraw transaction through relay")
         resp = requests.post(
             relayer_url + "/relay",
-            json={"contract": ctx["tornado"].address, "proof": proof_data["proof"], "args": proof_data["args"]},
+            json={"contract": tornado.address, "proof": proof_data["proof"], "args": proof_data["args"]},
         ).json()
-        receipt = wait_for_tx_receipt(web3, resp["txHash"])
-        click.echo(f"Transaction mined in block {receipt['blockNumber']}")
+        click.echo(f"Relayer response: {resp}")
     else:
-        proof_data = generate_proof(ctx["tornado"], deposit, recipient, refund=refund_wei, quiet=quiet)
+        # On a live instance, rebuild the tree from all Deposit events (eth_getLogs);
+        # in-process the single-deposit fallback in generate_proof suffices.
+        leaves = fetch_deposit_leaves(ctx["rpc"], tornado.address) if ctx.get("rpc") else None
+        proof_data = generate_proof(tornado, deposit, recipient, refund=refund_wei,
+                                    leaves=leaves, quiet=quiet)
         if not quiet:
             click.echo("Submitting withdraw transaction")
         proof, args = proof_data["proof"], proof_data["args"]
-        func = ctx["tornado"].functions.withdraw(
-            Web3.to_bytes(hexstr=proof),
-            Web3.to_bytes(hexstr=args[0]),
-            Web3.to_bytes(hexstr=args[1]),
-            Web3.to_checksum_address(args[2]),
-            Web3.to_checksum_address(args[3]),
+        tornado.withdraw(
+            bytes.fromhex(proof[2:]),
+            bytes.fromhex(args[0][2:]),
+            bytes.fromhex(args[1][2:]),
+            to_checksum_address(args[2]),
+            to_checksum_address(args[3]),
             int(args[4], 16),
             int(args[5], 16),
+            value=refund_wei,
         )
-        receipt = _send(ctx, func, value=refund_wei, gas=1_000_000)
-        if receipt["status"] != 1:
-            raise click.ClickException(
-                f"Withdrawal transaction reverted ({to_hex(receipt['transactionHash'])})"
-            )
-        if not quiet:
-            click.echo(f"The transaction hash is {to_hex(receipt['transactionHash'])}")
     if not quiet:
         click.echo("Done")
 
 
 def load_deposit_data(ctx, deposit):
-    events = ctx["tornado"].events.Deposit.get_logs(
-        from_block=0, argument_filters={"commitment": deposit["commitment"].to_bytes(32, "big")}
-    )
+    commitment = deposit["commitment"].to_bytes(32, "big")
+    events = [e for e in ctx["tornado"].get_logs()
+              if type(e).__name__ == "Deposit" and e.commitment == commitment]
     if not events:
         raise click.ClickException("There is no related deposit, the note is invalid")
     ev = events[0]
-    tx_hash = ev["transactionHash"]
-    block = ctx["web3"].eth.get_block(ev["blockHash"])
-    receipt = ctx["web3"].eth.get_transaction_receipt(tx_hash)
     return {
-        "timestamp": block["timestamp"],
-        "txHash": to_hex(tx_hash),
-        "isSpent": ctx["tornado"].functions.isSpent(deposit["nullifierHash"].to_bytes(32, "big")).call(),
-        "from": receipt["from"],
+        "timestamp": ev.timestamp,
+        "leafIndex": ev.leafIndex,
+        "isSpent": ctx["tornado"].isSpent(deposit["nullifierHash"].to_bytes(32, "big")),
         "commitment": deposit["commitmentHex"],
     }
 
 
 def load_withdrawal_data(ctx, deposit):
-    events = ctx["tornado"].events.Withdrawal.get_logs(from_block=0)
     nullifier = deposit["nullifierHash"].to_bytes(32, "big")
-    match = next((e for e in events if e["args"]["nullifierHash"] == nullifier), None)
+    match = next((e for e in ctx["tornado"].get_logs()
+                  if type(e).__name__ == "Withdrawal" and e.nullifierHash == nullifier), None)
     if match is None:
         return None
-    block = ctx["web3"].eth.get_block(match["blockHash"])
-    return {
-        "txHash": to_hex(match["transactionHash"]),
-        "to": match["args"]["to"],
-        "timestamp": block["timestamp"],
-        "nullifier": deposit["nullifierHex"],
-        "fee": match["args"]["fee"],
-    }
-
-
-def _fmt_ts(ts):
-    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    return {"to": match.to, "fee": match.fee, "nullifier": deposit["nullifierHex"]}
 
 
 @click.group()
@@ -297,13 +267,11 @@ def withdraw(ctx, note, recipient, eth_purchase):
 @click.pass_context
 def balance(ctx, address, token_address):
     """Check ETH and (optionally) ERC20 balance of ADDRESS."""
-    state = initialize(ctx.obj["rpc"], "eth", "0.1")
-    print_eth_balance(state["web3"], address, "")
+    if ctx.obj["rpc"] or os.getenv("RPC_URL"):
+        boa.set_network_env(ctx.obj["rpc"] or os.getenv("RPC_URL"))
+    print_eth_balance(address, "")
     if token_address:
-        erc20 = state["web3"].eth.contract(
-            address=Web3.to_checksum_address(token_address), abi=_abi("ERC20Mock.sol/ERC20Mock.json")
-        )
-        print_erc20_balance(state["web3"], erc20, address, f"ERC20 token at {token_address}")
+        print_erc20_balance(_erc20_at(token_address), address, f"ERC20 token at {token_address}")
 
 
 @cli.command()
@@ -319,9 +287,8 @@ def compliance(ctx, note):
     info = load_deposit_data(state, deposit)
     click.echo("\n=============Deposit=================")
     click.echo(f"Deposit     : {amount} {currency}")
-    click.echo(f"Date        : {_fmt_ts(info['timestamp'])}")
-    click.echo(f"From        : {info['from']}")
-    click.echo(f"Transaction : {info['txHash']}")
+    click.echo(f"Timestamp   : {info['timestamp']}")
+    click.echo(f"Leaf index  : {info['leafIndex']}")
     click.echo(f"Commitment  : {info['commitment']}")
     click.echo(f"Spent       : {info['isSpent']}")
 
@@ -331,28 +298,37 @@ def compliance(ctx, note):
         click.echo("Withdrawal  : not found")
         return
     click.echo(f"Relayer Fee : {wd['fee']}")
-    click.echo(f"Date        : {_fmt_ts(wd['timestamp'])}")
     click.echo(f"To          : {wd['to']}")
-    click.echo(f"Transaction : {wd['txHash']}")
     click.echo(f"Nullifier   : {wd['nullifier']}")
 
 
 @cli.command()
 @click.pass_context
 def test(ctx):
-    """Automated ETH deposit-withdraw round trip (against a local node)."""
-    currency, amount = "eth", "0.1"
+    """Automated ETH deposit-withdraw round trip on a fresh in-process boa stack."""
+    from script.runtime_bytecode_handler import RuntimeBytecodeHandler  # dev-only helper
+
     click.echo("Start performing ETH deposit-withdraw test")
-    state = initialize(ctx.obj["rpc"], currency, amount)
-    note = do_deposit(state, currency, amount, quiet=ctx.obj["quiet"])
+    boa.env.set_balance(boa.env.eoa, 10**20)
+    hasher = RuntimeBytecodeHandler(
+        str(_CONTRACTS / "MiMCSponge_bytecode.json"),
+        interface_path=str(_CONTRACTS / "IHasher.vyi"),
+    ).deploy()
+    verifier = boa.load(str(_CONTRACTS / "Verifier.vy"))
+    denomination = from_decimals("0.1", 18)
+    tornado = boa.load(str(_CONTRACTS / "ETHTornado.vy"), verifier.address, hasher.address, denomination, 20)
+
+    state = {"net_id": _chain_id(), "is_local": True, "account": boa.env.eoa,
+             "tornado": tornado, "erc20": None}
+    note = do_deposit(state, "eth", "0.1", quiet=ctx.obj["quiet"])
     parsed = parse_note(note)
-    do_withdraw(
-        state, parsed["deposit"], currency, amount, state["account"],
-        relayer_url=ctx.obj["relayer"], quiet=ctx.obj["quiet"],
-    )
+    recipient = boa.env.generate_address()
+    do_withdraw(state, parsed["deposit"], "eth", "0.1", str(recipient), quiet=ctx.obj["quiet"])
+    click.echo(f"Recipient {recipient} balance: {to_decimals(boa.env.get_balance(recipient), 18)} ETH")
 
 
 def main():
+    sys.path.insert(0, str(_ROOT))  # make the repo's script/ helpers importable for `test`
     cli()
 
 

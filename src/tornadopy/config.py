@@ -1,17 +1,19 @@
-"""Network configuration and Foundry broadcast parsing.
+"""Network configuration: Tornado instance addresses per network.
 
-Combines two things the JS side kept separate:
-* ``src/config.js`` — static mainnet/kovan/private-net instance addresses.
-* ``src/parse_deployments.js`` — reads Foundry ``broadcast/`` output for local
-  (anvil) deployments; this replaces the generated ``src/anvil_config.js``.
+Two sources, checked in order by :func:`get_config`:
+* a local ``deployments.json`` (repo root, or ``$TORNADO_DEPLOYMENTS``) — written when
+  you deploy your own instances with ``mox run deploy`` against a network;
+* :data:`STATIC_DEPLOYMENTS` — the canonical mainnet instance addresses.
 """
 import json
+import os
 from pathlib import Path
-from web3 import Web3
 
-_BROADCAST_DIR = Path(__file__).resolve().parents[2] / "broadcast" / "Deploy.s.sol"
+_DEPLOYMENTS_FILE = Path(
+    os.getenv("TORNADO_DEPLOYMENTS", Path(__file__).resolve().parents[2] / "deployments.json")
+)
 
-# Static deployments (ported verbatim from src/config.js).
+# Canonical mainnet instance addresses.
 STATIC_DEPLOYMENTS = {
     "netId1": {
         "eth": {
@@ -171,51 +173,20 @@ STATIC_DEPLOYMENTS = {
 }
 
 
-def _js_num(x):
-    """Format a number the way JS ``String(n)`` would (1.0 -> '1', 0.1 -> '0.1')."""
-    return str(int(x)) if float(x).is_integer() else repr(float(x))
-
-
 def parse_local_deployments():
-    """Parse Foundry ``broadcast/Deploy.s.sol/<chainId>/run-latest.json`` files."""
-    deployments = {}
-    if not _BROADCAST_DIR.exists():
-        return deployments
-
-    for subdir in _BROADCAST_DIR.iterdir():
-        run_file = subdir / "run-latest.json"
-        if not (subdir.is_dir() and run_file.exists()):
-            continue
-        net_key = f"netId{subdir.name}"
-        try:
-            with open(run_file) as fh:
-                transactions = json.load(fh).get("transactions", [])
-        except (OSError, ValueError) as exc:
-            print(f"Error reading or parsing {run_file}: {exc}")
-            continue
-
-        net = deployments.setdefault(net_key, {})
-        for tx in transactions:
-            if tx.get("transactionType") != "CREATE":
-                continue
-            name = tx.get("contractName") or "MiMCSponge"
-            address = Web3.to_checksum_address(tx["contractAddress"])
-            args = tx.get("arguments") or []
-
-            if name in ("Verifier", "MiMCSponge"):
-                net[name] = address
-            elif name == "ETHTornado":
-                eth = net.setdefault("eth", {"instanceAddress": {}, "symbol": "ETH", "decimals": 18})
-                eth["instanceAddress"][_js_num(int(args[2]) / 1e18)] = address
-            else:  # ERC20Tornado: args = (verifier, hasher, denomination, height, token)
-                token = args[4].lower()
-                inst = net.setdefault(token, {"instanceAddress": {}})
-                inst["instanceAddress"][str(args[2])] = address
-    return deployments
+    """Load local deployments from ``deployments.json`` (``{"netId<id>": {...}}``)."""
+    if not _DEPLOYMENTS_FILE.exists():
+        return {}
+    try:
+        with open(_DEPLOYMENTS_FILE) as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as exc:
+        print(f"Error reading or parsing {_DEPLOYMENTS_FILE}: {exc}")
+        return {}
 
 
 def get_config(net_id):
-    """Return the deployment config for `net_id` (local broadcast first)."""
+    """Return the deployment config for `net_id` (local deployments first)."""
     local = parse_local_deployments()
     key = f"netId{net_id}"
     if key in local:

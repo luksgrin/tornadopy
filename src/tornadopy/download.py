@@ -1,7 +1,7 @@
-"""Download the circuit + proving/verification keys, ported from scripts/downloadKeys.js.
+"""Download the withdrawal circuit + proving/verification keys.
 
-Fetches the withdrawal circuit and keys from the latest ``tornado-core`` GitHub
-release into ``build/circuits``.
+Fetches the compiled circuit and trusted-setup keys from the latest ``tornado-core``
+GitHub release into ``build/circuits`` — the artifacts groth16py needs to prove/verify.
 """
 from pathlib import Path
 
@@ -9,11 +9,9 @@ import requests
 
 _ROOT = Path(__file__).resolve().parents[2]
 _CIRCUITS_PATH = _ROOT / "build" / "circuits"
-_CONTRACTS_PATH = _ROOT / "build" / "contracts"
 _FILES = {
     "withdraw.json",
     "withdraw_proving_key.bin",
-    "Verifier.sol",
     "withdraw_verification_key.json",
 }
 _RELEASE_API = "https://api.github.com/repos/tornadocash/tornado-core/releases/latest"
@@ -33,7 +31,6 @@ def main():
     assets = release.json().get("assets", [])
 
     _CIRCUITS_PATH.mkdir(parents=True, exist_ok=True)
-    _CONTRACTS_PATH.mkdir(parents=True, exist_ok=True)
 
     for asset in assets:
         if asset["name"] in _FILES:

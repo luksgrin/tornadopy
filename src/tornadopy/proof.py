@@ -1,18 +1,18 @@
 """Withdrawal proof generation and verification — fully in-process via groth16py.
 
-Three pieces the withdrawal path needs, all pure Python/Rust (no Node.js):
+Three pieces the withdrawal path needs, all pure Python + Rust:
 
-* ``generate_merkle_proof`` — fetch Deposit events, rebuild the MiMC Merkle tree,
-  locate our leaf and return (root, pathElements, pathIndices).
+* ``generate_merkle_proof`` — read the contract's Deposit events (via boa), rebuild
+  the MiMC Merkle tree, locate our leaf and return (root, pathElements, pathIndices).
 * ``generate_proof`` — produce the proof bytes the on-chain Verifier decodes as
-  ``abi.decode(proof, (uint256[8]))`` plus the public args.
+  ``uint256[8]`` plus the public args.
 * ``_verify_proof_locally`` — check the proof off-chain before we ever submit it.
 
-Both prove and verify run through ``groth16py`` (arkworks-backed):
+Both prove and verify run through ``groth16py`` (arkworks-backed, pure Rust):
 
-* **Prove** — ``import_websnark_pk`` loads the *deployed* websnark proving key so the
-  proof verifies against the **existing on-chain Verifier, no redeploy**, and
-  ``prove_legacy`` computes the circom-1 witness in-process (pure Rust, no Node).
+* **Prove** — ``import_websnark_pk`` loads the *deployed* proving key so the proof
+  verifies against the **existing on-chain Verifier, no redeploy**, and ``prove_legacy``
+  computes the circom-1 witness in-process.
 * **Verify** — ``Verifier.verify`` against this repo's legacy verifying key.
 """
 import os
@@ -30,56 +30,73 @@ _VK_JSON = Path(os.getenv("TORNADO_VK", _ROOT / "build/circuits/withdraw_verific
 
 MERKLE_TREE_HEIGHT = int(os.getenv("MERKLE_TREE_HEIGHT", "20"))
 
-# Some RPCs cap eth_getLogs block ranges (e.g. public nodes, or a mainnet fork). Set
-# TORNADO_LOG_CHUNK to a window size to scan in chunks, and TORNADO_FROM_BLOCK to skip
-# history before the instance's deployment. 0 (default) = a single from_block=0 call.
-_LOG_CHUNK = int(os.getenv("TORNADO_LOG_CHUNK", "0"))
-_FROM_BLOCK = int(os.getenv("TORNADO_FROM_BLOCK", "0"))
+
+def _leaves_from_contract(tornado):
+    """Ordered commitment list from a boa contract's Deposit events.
+
+    NB: boa's in-process ``get_logs`` only exposes the *last* computation's logs, so this
+    fallback is meant for the single-deposit demo/test path. For a live instance with many
+    deposits, pass ``leaves`` explicitly (see :func:`fetch_deposit_leaves`).
+    """
+    events = [log for log in tornado.get_logs(strict=False) if type(log).__name__ == "Deposit"]
+    events.sort(key=lambda e: e.leafIndex)
+    return [int.from_bytes(e.commitment, "big") for e in events]
 
 
-def _fetch_deposit_logs(tornado, from_block, chunk):
-    """Fetch all Deposit logs, optionally in fixed block-range chunks (range-limited RPCs)."""
-    deposit_event = tornado.events.Deposit
+def fetch_deposit_leaves(rpc, address, from_block=0, chunk=None):
+    """Read every Deposit commitment for a live instance via ``eth_getLogs`` (read-only).
+
+    Returns the commitments in leaf-index order — the leaves to rebuild the tree. ``chunk``
+    scans in fixed block windows for RPCs that cap ``eth_getLogs`` ranges.
+    """
+    from web3 import Web3
+
+    w3 = Web3(Web3.HTTPProvider(rpc))
+    abi = [{
+        "anonymous": False, "name": "Deposit", "type": "event",
+        "inputs": [
+            {"indexed": True, "name": "commitment", "type": "bytes32"},
+            {"indexed": False, "name": "leafIndex", "type": "uint32"},
+            {"indexed": False, "name": "timestamp", "type": "uint256"},
+        ],
+    }]
+    event = w3.eth.contract(address=Web3.to_checksum_address(address), abi=abi).events.Deposit
     if not chunk:
-        return list(deposit_event.get_logs(from_block=from_block))
-    latest = tornado.w3.eth.block_number
-    logs, start = [], from_block
-    while start <= latest:
-        end = min(start + chunk - 1, latest)
-        logs += deposit_event.get_logs(from_block=start, to_block=end)
-        start = end + 1
-    return logs
+        logs = list(event.get_logs(from_block=from_block))
+    else:
+        latest, logs, start = w3.eth.block_number, [], from_block
+        while start <= latest:
+            end = min(start + chunk - 1, latest)
+            logs += event.get_logs(from_block=start, to_block=end)
+            start = end + 1
+    logs.sort(key=lambda e: e["args"]["leafIndex"])
+    return [int.from_bytes(e["args"]["commitment"], "big") for e in logs]
 
 
-def generate_merkle_proof(tornado, deposit, height=MERKLE_TREE_HEIGHT, quiet=False,
-                          from_block=None, chunk=None):
-    """Rebuild the deposit tree from events and return the proof for `deposit`.
+def generate_merkle_proof(tornado, deposit, leaves=None, height=MERKLE_TREE_HEIGHT, quiet=False):
+    """Rebuild the deposit tree and return the proof (root, pathElements, pathIndices).
 
-    `from_block`/`chunk` default to the TORNADO_FROM_BLOCK/TORNADO_LOG_CHUNK env vars
-    (0 / single-call). Set them for RPCs that cap eth_getLogs ranges.
+    `leaves` is the ordered list of deposit commitments; if omitted it is read from the
+    contract's events (single-deposit fallback — see :func:`_leaves_from_contract`).
     """
     if not quiet:
         print("Getting current state from tornado contract")
 
-    from_block = _FROM_BLOCK if from_block is None else from_block
-    chunk = _LOG_CHUNK if chunk is None else chunk
-    events = _fetch_deposit_logs(tornado, from_block, chunk)
-    events = sorted(events, key=lambda e: e["args"]["leafIndex"])
-    leaves = [int.from_bytes(e["args"]["commitment"], "big") for e in events]
+    if leaves is None:
+        leaves = _leaves_from_contract(tornado)
     tree = MerkleTree(height, leaves)
 
-    leaf_index = next(
-        (e["args"]["leafIndex"] for e in events
-         if int.from_bytes(e["args"]["commitment"], "big") == deposit["commitment"]),
-        -1,
-    )
+    try:
+        leaf_index = leaves.index(deposit["commitment"])
+    except ValueError:
+        leaf_index = -1
 
     root = tree.root()
     root_bytes = root.to_bytes(32, "big")
     nullifier_bytes = deposit["nullifierHash"].to_bytes(32, "big")
-    if not tornado.functions.isKnownRoot(root_bytes).call():
+    if not tornado.isKnownRoot(root_bytes):
         raise AssertionError("Merkle tree is corrupted")
-    if tornado.functions.isSpent(nullifier_bytes).call():
+    if tornado.isSpent(nullifier_bytes):
         raise AssertionError("The note is already spent")
     if leaf_index < 0:
         raise AssertionError("The deposit is not found in the tree")
@@ -89,10 +106,9 @@ def generate_merkle_proof(tornado, deposit, height=MERKLE_TREE_HEIGHT, quiet=Fal
 
 
 def generate_proof(tornado, deposit, recipient, relayer=0, fee=0, refund=0,
-                   height=MERKLE_TREE_HEIGHT, quiet=False, from_block=None, chunk=None):
+                   leaves=None, height=MERKLE_TREE_HEIGHT, quiet=False):
     """Generate the SNARK proof + public args for a withdrawal."""
-    merkle = generate_merkle_proof(tornado, deposit, height=height, quiet=quiet,
-                                   from_block=from_block, chunk=chunk)
+    merkle = generate_merkle_proof(tornado, deposit, leaves=leaves, height=height, quiet=quiet)
 
     recipient_int = int(recipient, 16) if isinstance(recipient, str) else int(recipient)
     relayer_int = int(relayer, 16) if isinstance(relayer, str) else int(relayer)
@@ -138,9 +154,8 @@ def generate_proof(tornado, deposit, recipient, relayer=0, fee=0, refund=0,
 def _verify_proof_locally(proof_hex, public_inputs, quiet=False):
     """Verify the freshly generated proof off-chain with groth16py before submitting.
 
-    groth16py verifies against the legacy Tornado verifying key (pure Rust, no Node).
-    This catches a bad proof locally instead of paying gas for an on-chain revert —
-    e.g. the invalid proofs the legacy snarkjs CLI produced on modern Node.
+    groth16py verifies against the legacy Tornado verifying key (pure Rust). This catches
+    a bad proof locally instead of paying gas for an on-chain revert.
     """
     if not _VK_JSON.exists():
         if not quiet:
@@ -157,18 +172,17 @@ def _verify_proof_locally(proof_hex, public_inputs, quiet=False):
 
 
 def _run_prover(inputs, quiet=False):
-    """Generate the withdrawal proof with groth16py — pure Rust, no Node.
+    """Generate the withdrawal proof with groth16py — pure Rust.
 
-    Imports the *deployed* websnark proving key (`withdraw_proving_key.bin`) so the
-    proof verifies against the existing on-chain Verifier without a redeploy, and
-    generates the circom-1 witness in-process via ``prove_legacy``. Returns the proof
-    as a ``0x``-prefixed hex string (the ``abi.decode(proof, (uint256[8]))`` blob).
+    Imports the *deployed* proving key (`withdraw_proving_key.bin`) so the proof
+    verifies against the existing on-chain Verifier without a redeploy, and generates
+    the circom-1 witness in-process via ``prove_legacy``. Returns the proof as a
+    ``0x``-prefixed hex string (the ``uint256[8]`` blob the Verifier decodes).
     """
     for artifact in (_PROVING_KEY_BIN, _VK_JSON, _CIRCUIT_JSON):
         if not artifact.exists():
             raise FileNotFoundError(
-                f"Missing proving artifact: {artifact}. Run `npm run build:circuit` "
-                f"or `tornado-cli download` first."
+                f"Missing proving artifact: {artifact}. Run `tornado-download` first."
             )
 
     if not quiet:
