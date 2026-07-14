@@ -1,17 +1,18 @@
 from script.runtime_bytecode_handler import RuntimeBytecodeHandler
 from contracts import Verifier, ETHTornado, ERC20Tornado
 
-DAI_ADDRESS = "0x6b175474e89094c44da98b954eedeac495271d0f"
 
 def load_mimcSponge():
     # The MiMCSponge contract is raw circom runtime bytecode (no source), so we bind it to the
     # IHasher interface file to get an interfaceable, callable contract handle.
     return RuntimeBytecodeHandler(
         "contracts/MiMCSponge_bytecode.json",
-        interface_path="contracts/IHasher.vyi",
+        interface_path="contracts/interfaces/IHasher.vyi",
     ) # interfaceable ABIContract
 
-def deploy(erc20_token=DAI_ADDRESS):
+def deploy(erc20_token=None):
+    # erc20_token: address of an ERC20 to deploy ERC20 Tornado instances against.
+    # If None, only the ETH instances are deployed.
 
     deployed_contracts = {}
 
@@ -39,18 +40,19 @@ def deploy(erc20_token=DAI_ADDRESS):
 
         deployed_contracts[f"{__eth_denomination}ETHTornado"] = eth_tornado
 
-        # Deploy ERC20 Tornado (of DAI)
-        _erc20_denomination = int(10**i)
-        erc20_tornado = ERC20Tornado.deploy(
-            verifier.address,
-            mimcSponge.address,
-            10**18 * _erc20_denomination, # 1 DAI, 10 DAI, 100 DAI, 1000 DAI (in base units)
-            20,
-            erc20_token
-        )
-        print(f"ERC20Tornado of {_erc20_denomination} DAI deployed at: {erc20_tornado.address}")
+        # Deploy ERC20 Tornado (only when an ERC20 token address was provided)
+        if erc20_token is not None:
+            _erc20_denomination = int(10**i)
+            erc20_tornado = ERC20Tornado.deploy(
+                verifier.address,
+                mimcSponge.address,
+                10**18 * _erc20_denomination, # 1, 10, 100, 1000 tokens (in base units)
+                20,
+                erc20_token
+            )
+            print(f"ERC20Tornado of {_erc20_denomination} tokens deployed at: {erc20_tornado.address}")
 
-        deployed_contracts[f"{_erc20_denomination}DAITornado"] = erc20_tornado
+            deployed_contracts[f"{_erc20_denomination}ERC20Tornado"] = erc20_tornado
     
     return deployed_contracts
 
