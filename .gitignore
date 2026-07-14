@@ -116,3 +116,7 @@ src/anvil_config.json
 
 # Python
 __pycache__/
+
+# Tornado event-fetch dumps + local deployment records
+tornado_events_*.json
+deployments.json
