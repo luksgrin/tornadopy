@@ -2,18 +2,18 @@
 
 For every curve in ``tornadopy.curves.CURVES`` this writes:
 
-* ``circuits/v2/mimcsponge_constants_<curve>.circom`` — the 220 MiMCSponge round
+* ``circuits/mimcsponge_constants_<curve>.circom`` — the 220 MiMCSponge round
   constants reduced mod that curve's r, as the circom function ``MIMCSPONGE_C()``
-  consumed by the shared template in ``circuits/v2/mimcsponge.circom``;
-* ``circuits/v2/withdraw_<curve>.circom`` — the withdraw entry point: includes
+  consumed by the shared template in ``circuits/mimcsponge.circom``;
+* ``circuits/withdraw_<curve>.circom`` — the withdraw entry point: includes
   the constants above and the shared ``withdraw.circom``, declares ``main``;
-* ``contracts/v2/MiMCSponge_<curve>_bytecode.json`` — the on-chain hasher, as
+* ``contracts/MiMCSponge_<curve>_bytecode.json`` — the on-chain hasher, as
   hand-unrolled EVM runtime bytecode exposing
   ``MiMCSponge(uint256 xL, uint256 xR) -> (uint256, uint256)`` (k = 0).
 
 The bytecode generator follows circomlib's ``mimcsponge_gencontract.js`` (the
 2-input, k = 0 variant Tornado deployed). For BN254 its output is byte-for-byte
-the legacy ``contracts/MiMCSponge_bytecode.json``, which ``--check`` verifies.
+the legacy ``contracts/legacy/MiMCSponge_bytecode.json``, which ``--check`` verifies.
 Round constants are pushed as the raw (unreduced) keccak words, exactly as
 circomlib does: the next opcode is ``ADDMOD`` by r, so ``c`` and ``c mod r`` give
 identical results; only the PUSH32 of r itself is field specific.
@@ -32,9 +32,9 @@ from tornadopy import mimc
 from tornadopy.curves import CURVES, Curve, LEGACY_CURVE
 
 REPO = Path(__file__).resolve().parents[1]
-CIRCUITS = REPO / "circuits" / "v2"
-CONTRACTS = REPO / "contracts" / "v2"
-LEGACY_BYTECODE = REPO / "contracts" / "MiMCSponge_bytecode.json"
+CIRCUITS = REPO / "circuits"
+CONTRACTS = REPO / "contracts"
+LEGACY_BYTECODE = REPO / "contracts" / "legacy" / "MiMCSponge_bytecode.json"
 
 TREE_LEVELS = 20
 CIRCOM_PRAGMA = "pragma circom 2.0.0;"
@@ -168,7 +168,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     if not legacy_bytecode_matches():
-        print("ERROR: BN254 hasher bytecode differs from contracts/MiMCSponge_bytecode.json", file=sys.stderr)
+        print("ERROR: BN254 hasher bytecode differs from contracts/legacy/MiMCSponge_bytecode.json", file=sys.stderr)
         return 1
 
     stale = []

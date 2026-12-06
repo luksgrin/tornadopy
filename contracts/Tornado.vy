@@ -1,6 +1,6 @@
 #pragma version ^0.4.3
 
-""" 
+"""
 https://tornado.cash
 
 d888888P                                           dP              a88888b.                   dP
@@ -11,17 +11,34 @@ d888888P                                           dP              a88888b.     
    dP    `88888P' dP       dP    dP `88888P8 `88888P8 `88888P' 88  Y88888P' `88888P8 `88888P' dP    dP
 ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 
-Re-implemented in Vyper. Behavior is unchanged.
--- luksgrin, 2026-07-16
+tornadopy v2: the Tornado base module, curve-parameterised. Educational, not audited;
+do not use with real funds.
+
+Same deposit / withdraw logic as the original contract (contracts/legacy/LegacyTornado.vy):
+nullifier tracking, a 30-root history, fee / refund / relayer handling and the same
+events. What changed:
+
+* the Merkle tree is contracts/MerkleTreeWithHistory.vy, which takes the scalar field
+  modulus r of the selected curve at construction (BLS12-381 by default, BN254
+  selectable);
+* note commitments are MiMCSponge(nullifier, secret) with key 1 instead of a Pedersen
+  hash (computed off-chain and in the circuit; the contract only stores them);
+* the verifier is any contract implementing interfaces/IVerifier.vyi, and proofs are
+  passed as Bytes[512]: a BLS12-381 proof is 512 bytes, a BN254 proof (256 bytes) fits;
+* every public input of the proof is checked to be < r here, before the verifier is
+  called, so no input can alias another one modulo r whatever the verifier does.
 """
 
-import MerkleTreeWithHistory
-import Verifier
-from interfaces import IHasher
+from . import MerkleTreeWithHistory
+from .interfaces import IHasher
+from .interfaces import IVerifier
 
 initializes: MerkleTreeWithHistory
 
-verifier: public(immutable(Verifier.__interface__))
+#: Upper bound of a proof. BLS12-381 proofs are exactly 512 bytes, BN254 proofs 256.
+MAX_PROOF_SIZE: constant(uint256) = 512
+
+verifier: public(immutable(IVerifier))
 denomination: public(uint256)
 
 nullifierHashes: public(HashMap[bytes32, bool])
@@ -41,16 +58,24 @@ event Withdrawal:
 
 @deploy
 def __init__(
-    _verifier: Verifier.__interface__,
+    _verifier: IVerifier,
     _hasher: IHasher,
     _denomination: uint256,
-    _merkleTreeHeight: uint32
+    _merkleTreeHeight: uint32,
+    _fieldSize: uint256
 ):
+    """
+    @param _verifier the Groth16 withdraw verifier for the selected curve and setup
+    @param _hasher the MiMCSponge (k = 0) hasher over the same curve's scalar field
+    @param _denomination the fixed amount of every deposit
+    @param _merkleTreeHeight the tree height the withdraw circuit was built for (20)
+    @param _fieldSize the scalar field modulus r of the curve (the circuit's field)
+    """
     assert _denomination > 0, "denomination should be greater than 0"
-    MerkleTreeWithHistory.__init__(_hasher, _merkleTreeHeight)
+    MerkleTreeWithHistory.__init__(_hasher, _merkleTreeHeight, _fieldSize)
     verifier = _verifier
     self.denomination = _denomination
-    
+
 # NOTE: Vyper 0.4.x has no abstract modules (@abstract/@override), so the base cannot
 # call a `_process_deposit`/`_process_withdrawal` hook back in the concrete variant.
 # Instead, this module exposes the shared deposit/withdraw flow as ordered internal
@@ -63,7 +88,7 @@ def _deposit(_commitment: bytes32) -> uint32:
     """
     @dev Shared deposit logic: record the commitment and insert it into the tree.
     The variant calls this, then its own `_process_deposit`, then `_emit_deposit`.
-    @param _commitment the note commitment, which is PedersenHash(nullifier + secret)
+    @param _commitment the note commitment, MiMCSponge(nullifier, secret) with key 1
     """
     assert not self.commitments[_commitment], "The commitment has been submitted"
     leaf_index: uint32 = MerkleTreeWithHistory._insert(_commitment)
@@ -79,7 +104,7 @@ def _emit_deposit(_commitment: bytes32, _leaf_index: uint32):
     )
 
 def _withdraw_verify_and_spend(
-    _proof: Bytes[256],
+    _proof: Bytes[MAX_PROOF_SIZE],
     _root: bytes32,
     _nullifier_hash: bytes32,
     _recipient: address,
@@ -93,23 +118,29 @@ def _withdraw_verify_and_spend(
       - merkle root of all deposits in the contract
       - hash of unique deposit nullifier to prevent double spends
       - the recipient of funds
-      - optional fee that goes to the transaction sender (usually a relay)
+      - the relayer, and the optional fee that goes to it
+      - the refund (ETH forwarded to the recipient by the relayer, ERC20 only)
     The variant calls this, then its own `_process_withdrawal`, then `_emit_withdrawal`.
     """
     assert _fee <= self.denomination, "Fee exceeds transfer value"
     assert not self.nullifierHashes[_nullifier_hash], "The note has been already spent"
     assert MerkleTreeWithHistory._is_known_root(_root), "Cannot find your merkle root" # Make sure to use a recent one
-    assert staticcall verifier.verifyProof(
-        _proof,
-        [
-            convert(_root, uint256),
-            convert(_nullifier_hash, uint256),
-            convert(_recipient, uint256),
-            convert(_relayer, uint256),
-            _fee,
-            _refund
-        ]
-    ), "Invalid withdraw proof"
+    public_inputs: uint256[6] = [
+        convert(_root, uint256),
+        convert(_nullifier_hash, uint256),
+        convert(_recipient, uint256),
+        convert(_relayer, uint256),
+        _fee,
+        _refund
+    ]
+    # Every public input must be a canonical field element. The nullifier hash is the one
+    # that matters: if a verifier reduced inputs mod r, `nullifierHash + r` would verify
+    # with the same proof and spend the note twice. Addresses are 160-bit and the root is
+    # a known tree root (both always < r); fee <= denomination and the refund are checked
+    # too, so this does not depend on the verifier's own range checks.
+    for x: uint256 in public_inputs:
+        assert x < MerkleTreeWithHistory.FIELD_SIZE, "Public input is not a field element"
+    assert staticcall verifier.verifyProof(_proof, public_inputs), "Invalid withdraw proof"
     self.nullifierHashes[_nullifier_hash] = True
 
 def _emit_withdrawal(_recipient: address, _nullifier_hash: bytes32, _relayer: address, _fee: uint256):

@@ -1,7 +1,7 @@
 [project]
 name = "tornadopy"
-version = "0.1.0"
-description = "Python-reimagined TornadoCash"
+version = "0.2.0"
+description = "Python-reimagined TornadoCash (educational; v2 on a selectable pairing curve, BLS12-381 by default)"
 authors = [
     {name = "luksgrin", email = "goilube@outlook.com"}
 ]
@@ -17,17 +17,23 @@ dependencies = [
     "requests>=2.32.3,<3.0.0",
     "pandas>=2.0.0,<3.0.0",
     "pyarrow>=15.0.0",
-    "pedersenpy>=0.1.1",
-    "groth16py>=0.2.0,<0.3.0",
+    "groth16py>=0.3.0,<0.4.0",
     "vyper>=0.4.3",
     "moccasin>=0.4.4",
     "titanoboa>=0.2.8,<0.3.0",
 ]
 
+[project.optional-dependencies]
+# The original BN254 / Pedersen (Baby Jubjub) flow, kept only to talk to the real
+# mainnet Tornado Cash pools. Imported lazily by tornadopy.legacy.
+legacy = [
+    "pedersenpy>=0.1.1",
+]
+
 [project.scripts]
 tornado-cli = "tornadopy.cli:main"
-tornado-download = "tornadopy.download:main"
 tornado-demo = "tornadopy.demo:main"
+tornado-setup = "tornadopy.trusted_setup:main"
 
 [build-system]
 requires = ["hatchling"]

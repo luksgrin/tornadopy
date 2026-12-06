@@ -17,7 +17,7 @@ sys.path.insert(0, str(REPO))
 import boa  # noqa: E402
 import boa.interpret  # noqa: E402
 
-from script.runtime_bytecode_handler import RuntimeBytecodeHandler  # noqa: E402
+from tornadopy.runtime_bytecode import RuntimeBytecodeHandler  # noqa: E402
 from tornadopy import v2  # noqa: E402
 from tornadopy.curves import CURVES  # noqa: E402
 
@@ -28,7 +28,7 @@ N_INSERTS = 4
 
 def _setup():
     os.chdir(REPO)
-    boa.interpret.set_search_paths([str(REPO), str(REPO / "contracts")])
+    boa.interpret.set_search_paths([str(REPO)])
 
 
 def _hasher(path):
@@ -58,8 +58,8 @@ def _deploy(path, *args):
 def measure() -> dict[str, dict[str, int]]:
     _setup()
     out = {}
-    legacy_hasher = _hasher(REPO / "contracts" / "MiMCSponge_bytecode.json")
-    tree, g = _deploy(REPO / "tests" / "contracts" / "MerkleTreeLegacyHarness.vy", legacy_hasher.address, LEVELS)
+    legacy_hasher = _hasher(REPO / "contracts" / "legacy" / "MiMCSponge_bytecode.json")
+    tree, g = _deploy(REPO / "tests" / "contracts" / "LegacyMerkleTreeHarness.vy", legacy_hasher.address, LEVELS)
     out["legacy (bn254)"] = _probe(tree, g)
     for cid, curve in CURVES.items():
         h = _hasher(v2.hasher_bytecode_path(cid))

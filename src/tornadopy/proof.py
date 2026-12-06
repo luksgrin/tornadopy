@@ -1,37 +1,33 @@
-"""Withdrawal proof generation and verification — fully in-process via groth16py.
+"""v2 withdrawal proofs: rebuild the tree, prove with groth16py, verify locally.
 
-Three pieces the withdrawal path needs, all pure Python + Rust:
+* :func:`generate_merkle_proof` rebuilds the deposit tree over the note's curve from the
+  instance's ``Deposit`` commitments and checks it against the contract (known root,
+  unspent nullifier, matching field);
+* :func:`generate_proof` proves the withdrawal with the curve's proving key (from
+  ``tornado-setup``; run automatically if missing) and verifies the proof off-chain
+  before anything is submitted;
+* :func:`withdraw_args` turns the result into the positional arguments of
+  ``Tornado.withdraw``.
 
-* ``generate_merkle_proof`` — read the contract's Deposit events (via boa), rebuild
-  the MiMC Merkle tree, locate our leaf and return (root, pathElements, pathIndices).
-* ``generate_proof`` — produce the proof bytes the on-chain Verifier decodes as
-  ``uint256[8]`` plus the public args.
-* ``_verify_proof_locally`` — check the proof off-chain before we ever submit it.
-
-Both prove and verify run through ``groth16py`` (arkworks-backed, pure Rust):
-
-* **Prove** — ``import_websnark_pk`` loads the *deployed* proving key so the proof
-  verifies against the **existing on-chain Verifier, no redeploy**, and ``prove_legacy``
-  computes the circom-1 witness in-process.
-* **Verify** — ``Verifier.verify`` against this repo's legacy verifying key.
+Proofs are 512 bytes on BLS12-381 (``A || B || C``, EIP-2537 encoding) and 256 bytes on
+BN254; the contract takes either as ``Bytes[512]``.
 """
-import os
-from pathlib import Path
-
 import groth16py
+from eth_utils import to_checksum_address
 
+from . import trusted_setup, v2
+from .curves import get_curve
 from .merkle import MerkleTree
 from .utils import to_hex
 
-_ROOT = Path(__file__).resolve().parents[2]
-_CIRCUIT_JSON = Path(os.getenv("TORNADO_CIRCUIT", _ROOT / "build/circuits/withdraw.json"))
-_PROVING_KEY_BIN = Path(os.getenv("TORNADO_PROVING_KEY", _ROOT / "build/circuits/withdraw_proving_key.bin"))
-_VK_JSON = Path(os.getenv("TORNADO_VK", _ROOT / "build/circuits/withdraw_verification_key.json"))
-
-MERKLE_TREE_HEIGHT = int(os.getenv("MERKLE_TREE_HEIGHT", "20"))
+MERKLE_TREE_HEIGHT = v2.TREE_HEIGHT
 
 
-def _leaves_from_contract(tornado):
+class ProofError(RuntimeError):
+    """A withdrawal proof could not be produced (bad note/tree state or unsatisfied circuit)."""
+
+
+def leaves_from_contract(tornado):
     """Ordered commitment list from a boa contract's Deposit events.
 
     NB: boa's in-process ``get_logs`` only exposes the *last* computation's logs, so this
@@ -44,10 +40,10 @@ def _leaves_from_contract(tornado):
 
 
 def fetch_deposit_leaves(rpc, address, from_block=0, chunk=None):
-    """Read every Deposit commitment for a live instance via ``eth_getLogs`` (read-only).
+    """Read every Deposit commitment of a live instance via ``eth_getLogs`` (read-only).
 
-    Returns the commitments in leaf-index order — the leaves to rebuild the tree. ``chunk``
-    scans in fixed block windows for RPCs that cap ``eth_getLogs`` ranges.
+    Returns the commitments in leaf-index order. ``chunk`` scans in fixed block windows
+    for RPCs that cap ``eth_getLogs`` ranges.
     """
     from web3 import Web3
 
@@ -74,122 +70,90 @@ def fetch_deposit_leaves(rpc, address, from_block=0, chunk=None):
 
 
 def generate_merkle_proof(tornado, deposit, leaves=None, height=MERKLE_TREE_HEIGHT, quiet=False):
-    """Rebuild the deposit tree and return the proof (root, pathElements, pathIndices).
+    """Rebuild the tree over the deposit's curve and return ``(tree, leaf_index)``.
 
     `leaves` is the ordered list of deposit commitments; if omitted it is read from the
-    contract's events (single-deposit fallback — see :func:`_leaves_from_contract`).
+    contract's events (single-deposit fallback, see :func:`leaves_from_contract`).
     """
+    curve = deposit["curve"]
     if not quiet:
         print("Getting current state from tornado contract")
-
     if leaves is None:
-        leaves = _leaves_from_contract(tornado)
-    tree = MerkleTree(height, leaves)
+        # before any other call: boa only keeps the logs of the last computation
+        leaves = leaves_from_contract(tornado)
+    leaves = [int(x) for x in leaves]
+    field = tornado.FIELD_SIZE()
+    if field != get_curve(curve).scalar_field:
+        raise ProofError(f"This Tornado instance does not work over {curve} (field size {field})")
+    tree = MerkleTree(height, leaves, curve=curve)
 
+    if not tornado.isKnownRoot(tree.root().to_bytes(32, "big")):
+        raise ProofError("Merkle tree is corrupted (the rebuilt root is not known to the contract)")
+    if tornado.isSpent(deposit["nullifierHash"].to_bytes(32, "big")):
+        raise ProofError("The note is already spent")
     try:
         leaf_index = leaves.index(deposit["commitment"])
     except ValueError:
-        leaf_index = -1
+        raise ProofError("The deposit is not found in the tree") from None
+    return tree, leaf_index
 
-    root = tree.root()
-    root_bytes = root.to_bytes(32, "big")
-    nullifier_bytes = deposit["nullifierHash"].to_bytes(32, "big")
-    if not tornado.isKnownRoot(root_bytes):
-        raise AssertionError("Merkle tree is corrupted")
-    if tornado.isSpent(nullifier_bytes):
-        raise AssertionError("The note is already spent")
-    if leaf_index < 0:
-        raise AssertionError("The deposit is not found in the tree")
 
-    path_elements, path_indices = tree.path(leaf_index)
-    return {"root": root, "pathElements": path_elements, "pathIndices": path_indices}
+def prove(inputs, curve, keys=None, quiet=False) -> bytes:
+    """Prove the withdraw circuit for ``inputs`` (from :func:`tornadopy.v2.withdraw_inputs`)
+    and check the proof locally; returns the proof bytes."""
+    pk, vk = keys or trusted_setup.load_keys(curve, quiet=quiet)
+    if not quiet:
+        print(f"Generating SNARK proof (groth16py, {curve})")
+    try:
+        proof = groth16py.prove(pk, inputs)
+    except groth16py.WitnessError as exc:
+        raise ProofError(
+            "The withdrawal inputs do not satisfy the withdraw circuit (wrong note, root, "
+            f"path or public inputs): {exc}"
+        ) from exc
+    if not groth16py.Verifier(vk).verify(proof, v2.public_inputs(inputs)):
+        raise ProofError("Generated proof failed local groth16py verification; refusing to submit it")
+    if not quiet:
+        print("Proof verified locally (groth16py)")
+    return proof
 
 
 def generate_proof(tornado, deposit, recipient, relayer=0, fee=0, refund=0,
-                   leaves=None, height=MERKLE_TREE_HEIGHT, quiet=False):
-    """Generate the SNARK proof + public args for a withdrawal."""
-    merkle = generate_merkle_proof(tornado, deposit, leaves=leaves, height=height, quiet=quiet)
+                   leaves=None, height=MERKLE_TREE_HEIGHT, keys=None, quiet=False):
+    """Generate the withdrawal proof and the public args for ``deposit`` (a v2 deposit).
 
-    recipient_int = int(recipient, 16) if isinstance(recipient, str) else int(recipient)
-    relayer_int = int(relayer, 16) if isinstance(relayer, str) else int(relayer)
-
-    inputs = {
-        "root": merkle["root"],
-        "nullifierHash": deposit["nullifierHash"],
-        "recipient": recipient_int,
-        "relayer": relayer_int,
-        "fee": int(fee),
-        "refund": int(refund),
-        "nullifier": deposit["nullifier"],
-        "secret": deposit["secret"],
-        "pathElements": [int(x) for x in merkle["pathElements"]],
-        "pathIndices": [int(x) for x in merkle["pathIndices"]],
-    }
-
-    proof = _run_prover(inputs, quiet=quiet)
-
-    # Public inputs in the circuit's signal order: root, nullifierHash, recipient,
-    # relayer, fee, refund (matches Verifier.verifyProof's uint256[6]).
-    public_inputs = [
-        merkle["root"],
-        deposit["nullifierHash"],
-        recipient_int,
-        relayer_int,
-        int(fee),
-        int(refund),
-    ]
-    _verify_proof_locally(proof, public_inputs, quiet=quiet)
-
-    args = [
-        to_hex(merkle["root"]),
-        to_hex(deposit["nullifierHash"]),
-        to_hex(recipient_int, 20),
-        to_hex(relayer_int, 20),
-        to_hex(int(fee)),
-        to_hex(int(refund)),
-    ]
-    return {"proof": proof, "args": args}
-
-
-def _verify_proof_locally(proof_hex, public_inputs, quiet=False):
-    """Verify the freshly generated proof off-chain with groth16py before submitting.
-
-    groth16py verifies against the legacy Tornado verifying key (pure Rust). This catches
-    a bad proof locally instead of paying gas for an on-chain revert.
+    Returns ``{"proof": "0x...", "args": [root, nullifierHash, recipient, relayer, fee,
+    refund] (hex), "curve": ...}``, the shape the original client and relayers use.
     """
-    if not _VK_JSON.exists():
-        if not quiet:
-            print(f"Skipping local proof check (verifying key not found at {_VK_JSON})")
-        return
-    vk = groth16py.VerifyingKey.from_snarkjs_file(str(_VK_JSON))
-    ok = groth16py.Verifier(vk).verify(bytes.fromhex(proof_hex[2:]), public_inputs)
-    if not ok:
-        raise RuntimeError(
-            "Generated proof failed local groth16py verification; refusing to submit it"
-        )
-    if not quiet:
-        print("Proof verified locally (groth16py)")
-
-
-def _run_prover(inputs, quiet=False):
-    """Generate the withdrawal proof with groth16py — pure Rust.
-
-    Imports the *deployed* proving key (`withdraw_proving_key.bin`) so the proof
-    verifies against the existing on-chain Verifier without a redeploy, and generates
-    the circom-1 witness in-process via ``prove_legacy``. Returns the proof as a
-    ``0x``-prefixed hex string (the ``uint256[8]`` blob the Verifier decodes).
-    """
-    for artifact in (_PROVING_KEY_BIN, _VK_JSON, _CIRCUIT_JSON):
-        if not artifact.exists():
-            raise FileNotFoundError(
-                f"Missing proving artifact: {artifact}. Run `tornado-download` first."
-            )
-
-    if not quiet:
-        print("Generating SNARK proof (groth16py)")
-
-    pk, _vk = groth16py.import_websnark_pk(
-        str(_PROVING_KEY_BIN), str(_VK_JSON), str(_CIRCUIT_JSON)
+    tree, leaf_index = generate_merkle_proof(tornado, deposit, leaves=leaves, height=height, quiet=quiet)
+    inputs = v2.withdraw_inputs(
+        deposit, tree, leaf_index, recipient=_int(recipient), relayer=_int(relayer),
+        fee=int(fee), refund=int(refund),
     )
-    proof = groth16py.prove_legacy(pk, str(_CIRCUIT_JSON), inputs)
-    return "0x" + proof.hex()
+    proof = prove(inputs, deposit["curve"], keys=keys, quiet=quiet)
+    pub = v2.public_inputs(inputs)
+    args = [to_hex(pub[0]), to_hex(pub[1]), to_hex(pub[2], 20), to_hex(pub[3], 20), to_hex(pub[4]), to_hex(pub[5])]
+    return {"proof": "0x" + proof.hex(), "args": args, "curve": deposit["curve"]}
+
+
+def withdraw_args(proof_data) -> tuple:
+    """Positional arguments of ``Tornado.withdraw`` from :func:`generate_proof`'s result."""
+    a = proof_data["args"]
+    return (
+        bytes.fromhex(proof_data["proof"][2:]),
+        bytes.fromhex(a[0][2:]),
+        bytes.fromhex(a[1][2:]),
+        _checksum(a[2]),
+        _checksum(a[3]),
+        int(a[4], 16),
+        int(a[5], 16),
+    )
+
+
+def _int(x) -> int:
+    """An address (hex string, boa ``Address``) or an int, as an int."""
+    return int(x, 16) if isinstance(x, str) else int(x)
+
+
+def _checksum(hex_addr: str) -> str:
+    return to_checksum_address(hex_addr)

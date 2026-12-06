@@ -11,12 +11,14 @@ d888888P                                           dP              a88888b.     
    dP    `88888P' dP       dP    dP `88888P8 `88888P8 `88888P' 88  Y88888P' `88888P8 `88888P' dP    dP
 ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 
-Re-implemented in Vyper. Behavior is unchanged.
--- luksgrin, 2026-07-16
+tornadopy v2 ERC20Tornado: same behaviour as contracts/legacy/LegacyERC20Tornado.vy, on the
+curve-parameterised Tornado base (see Tornado.vy). Educational, not audited; do not
+use with real funds.
 """
 
-import Tornado
-from interfaces import IHasher
+from . import Tornado
+from .interfaces import IHasher
+from .interfaces import IVerifier
 from ethereum.ercs import IERC20
 
 initializes: Tornado
@@ -33,13 +35,14 @@ token: public(IERC20)
 
 @deploy
 def __init__(
-    _verifier: Tornado.Verifier.__interface__,
+    _verifier: IVerifier,
     _hasher: IHasher,
     _denomination: uint256,
     _merkleTreeHeight: uint32,
+    _fieldSize: uint256,
     _token: IERC20
 ):
-    Tornado.__init__(_verifier, _hasher, _denomination, _merkleTreeHeight)
+    Tornado.__init__(_verifier, _hasher, _denomination, _merkleTreeHeight, _fieldSize)
     self.token = _token
 
 @external
@@ -48,7 +51,7 @@ def __init__(
 def deposit(_commitment: bytes32):
     """
     @dev Deposit into the contract. The caller must have approved `denomination` tokens.
-    @param _commitment the note commitment, which is PedersenHash(nullifier + secret)
+    @param _commitment the note commitment, MiMCSponge(nullifier, secret) with key 1
     """
     leaf_index: uint32 = Tornado._deposit(_commitment)
     self._process_deposit()
@@ -58,7 +61,7 @@ def deposit(_commitment: bytes32):
 @payable
 @nonreentrant
 def withdraw(
-    _proof: Bytes[256],
+    _proof: Bytes[Tornado.MAX_PROOF_SIZE],
     _root: bytes32,
     _nullifier_hash: bytes32,
     _recipient: address,

@@ -1,7 +1,8 @@
 """v2 note scheme: deposits and domain separation."""
 import pytest
 
-from tornadopy import crypto, mimc, v2
+from tornadopy import mimc, v2
+from tornadopy.legacy import crypto
 from tornadopy.curves import CURVES, get_curve
 from tornadopy.merkle import MerkleTree
 

@@ -1,4 +1,7 @@
-"""Cryptographic primitives for Tornado Cash, ported from circomlib.
+"""LEGACY cryptographic primitives of the original Tornado Cash (BN254), ported from circomlib.
+
+Only used by the legacy flow (:mod:`tornadopy.legacy`). ``pedersenpy`` is an optional
+dependency (the ``legacy`` extra) and is imported on first use.
 
 This module contains the two hash functions Tornado relies on:
 
@@ -9,11 +12,9 @@ This module contains the two hash functions Tornado relies on:
   Merkle tree. Verified byte-for-byte against ``MerkleTreeWithHistory.zeros()``.
 """
 import os
-from pedersenpy import CircomPedersen
-from eth_utils import keccak
 
-from . import mimc as _mimc
-from .curves import LEGACY_CURVE
+from .. import mimc as _mimc
+from ..curves import LEGACY_CURVE
 
 # BN254 scalar field, shared by babyJubjub and MiMCSponge.
 FIELD_PRIME = 21888242871839275222246405745257275088548364400416034343698204186575808495617
@@ -33,7 +34,20 @@ CURVE_D = 168696
 # most significant bit flagging whether x is "negative" (x > (p-1)/2).
 _HALF_PRIME = (FIELD_PRIME - 1) // 2
 
-_pedersen = CircomPedersen()
+_pedersen = None
+
+
+def _pedersen_hasher():
+    """The circomlib Pedersen hasher, imported lazily from the optional ``pedersenpy``."""
+    global _pedersen
+    if _pedersen is None:
+        try:
+            from pedersenpy import CircomPedersen
+        except ImportError as exc:
+            from . import EXTRA_HINT
+            raise ImportError(EXTRA_HINT) from exc
+        _pedersen = CircomPedersen()
+    return _pedersen
 
 
 def _modular_sqrt(a, p):
@@ -91,7 +105,7 @@ def pedersen_hash(data):
     """
     if not isinstance(data, (bytes, bytearray)):
         raise TypeError("pedersen_hash expects raw bytes")
-    packed = _pedersen.hash(bytes(data))
+    packed = _pedersen_hasher().hash(bytes(data))
     x, _ = _unpack_point(packed)
     return x
 

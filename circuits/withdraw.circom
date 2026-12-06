@@ -1,28 +1,40 @@
-include "../node_modules/circomlib/circuits/bitify.circom";
-include "../node_modules/circomlib/circuits/pedersen.circom";
+pragma circom 2.0.0;
+
+// v2 withdraw circuit (curve-agnostic source).
+//
+// Same statement as circuits/legacy/withdraw.circom, but the note hashes are
+// MiMCSponge over the circuit field instead of Pedersen on Baby Jubjub:
+//
+//   commitment    = MiMCSponge(nullifier, secret)  with key 1
+//   nullifierHash = MiMCSponge(nullifier)          with key 2
+//   tree nodes    = MiMCSponge(left, right)        with key 0
+//
+// This file has no `main` and no round constants. Compile one of the generated
+// entry points instead, which pick the curve by including its constants:
+//
+//   circom withdraw_bn254.circom     --prime bn128    --r1cs --wasm
+//   circom withdraw_bls12_381.circom --prime bls12381 --r1cs --wasm
+
 include "merkleTree.circom";
 
-// computes Pedersen(nullifier + secret)
+// computes the note commitment and nullifier hash, domain-separated by MiMC key
 template CommitmentHasher() {
     signal input nullifier;
     signal input secret;
     signal output commitment;
     signal output nullifierHash;
 
-    component commitmentHasher = Pedersen(496);
-    component nullifierHasher = Pedersen(248);
-    component nullifierBits = Num2Bits(248);
-    component secretBits = Num2Bits(248);
-    nullifierBits.in <== nullifier;
-    secretBits.in <== secret;
-    for (var i = 0; i < 248; i++) {
-        nullifierHasher.in[i] <== nullifierBits.out[i];
-        commitmentHasher.in[i] <== nullifierBits.out[i];
-        commitmentHasher.in[i + 248] <== secretBits.out[i];
-    }
+    component commitmentHasher = MiMCSponge(2, 220, 1);
+    commitmentHasher.ins[0] <== nullifier;
+    commitmentHasher.ins[1] <== secret;
+    commitmentHasher.k <== 1;
 
-    commitment <== commitmentHasher.out[0];
-    nullifierHash <== nullifierHasher.out[0];
+    component nullifierHasher = MiMCSponge(1, 220, 1);
+    nullifierHasher.ins[0] <== nullifier;
+    nullifierHasher.k <== 2;
+
+    commitment <== commitmentHasher.outs[0];
+    nullifierHash <== nullifierHasher.outs[0];
 }
 
 // Verifies that commitment that corresponds to given secret and nullifier is included in the merkle tree of deposits
@@ -33,10 +45,10 @@ template Withdraw(levels) {
     signal input relayer;  // not taking part in any computations
     signal input fee;      // not taking part in any computations
     signal input refund;   // not taking part in any computations
-    signal private input nullifier;
-    signal private input secret;
-    signal private input pathElements[levels];
-    signal private input pathIndices[levels];
+    signal input nullifier;
+    signal input secret;
+    signal input pathElements[levels];
+    signal input pathIndices[levels];
 
     component hasher = CommitmentHasher();
     hasher.nullifier <== nullifier;
@@ -63,5 +75,3 @@ template Withdraw(levels) {
     relayerSquare <== relayer * relayer;
     refundSquare <== refund * refund;
 }
-
-component main = Withdraw(20);

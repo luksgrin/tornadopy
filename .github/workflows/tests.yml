@@ -13,7 +13,12 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: Install dependencies (with the legacy extra, for the legacy BN254 tests)
+        run: uv sync --locked --extra legacy
       - name: Run tests
-        run: uv run pytest -v
+        run: uv run pytest -v -rs
+      - name: Default install does not pull in pedersenpy
+        run: |
+          uv sync --locked
+          uv run python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('pedersenpy') is not None)"
+          uv run tornado-demo
