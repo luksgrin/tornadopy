@@ -32,8 +32,8 @@ legacy = [
 
 [project.scripts]
 tornado-cli = "tornadopy.cli:main"
-tornado-download = "tornadopy.download:main"
 tornado-demo = "tornadopy.demo:main"
+tornado-setup = "tornadopy.trusted_setup:main"
 
 [build-system]
 requires = ["hatchling"]

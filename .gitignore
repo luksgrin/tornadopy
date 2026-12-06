@@ -120,3 +120,10 @@ __pycache__/
 # Tornado event-fetch dumps + local deployment records
 tornado_events_*.json
 deployments.json
+deployments.legacy.json
+
+# v2 trusted-setup output (tornado-setup): per-curve keys and the emitted Verifier.vy.
+# Generated locally on purpose: a key made on a developer machine has known toxic waste,
+# so none is committed. The original Tornado keys under build/circuits/legacy/ stay tracked.
+/build/circuits/*
+!/build/circuits/legacy/
