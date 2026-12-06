@@ -3065,6 +3065,11 @@ dependencies = [
     { name = "web3" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.1.8,<9.0.0" },
@@ -3081,6 +3086,9 @@ requires-dist = [
     { name = "vyper", specifier = ">=0.4.3" },
     { name = "web3", specifier = ">=7.11.0,<8.0.0" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0" }]
 
 [[package]]
 name = "tqdm"
