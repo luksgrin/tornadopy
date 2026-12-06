@@ -1129,14 +1129,14 @@ wheels = [
 
 [[package]]
 name = "groth16py"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/13/35/ee51e02f14d27bcdf32ef69745630a2956b460611b6bdc2b6129f8214a72/groth16py-0.2.0.tar.gz", hash = "sha256:d815a9e92396d7b1cd6a6f936b38c361e4f8d53dd4a110c19cba05a53fcfcd8d", size = 1557003, upload-time = "2026-07-13T19:23:35.27Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d4/b8/6b0fc8d2d8b8c98fc1ac3c33c1b9d1c5da040d8ec63c69a691d6c0785446/groth16py-0.3.0.tar.gz", hash = "sha256:3ae6d9eb8c4bab2591ca11f9f481d6c4a689ff4298853946189b7b4c88bc9f64", size = 1789685, upload-time = "2026-12-06T18:07:20.739Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/02/056951a33f4e5ab1c6afce94b332e1b6161b4b64087d0ea02abad9544193/groth16py-0.2.0-cp39-abi3-macosx_10_12_x86_64.macosx_11_0_arm64.macosx_10_12_universal2.whl", hash = "sha256:5851912a4c200237a147d4bbf6f6a98ad694068f10a745fcb3d412b373aa135b", size = 13066238, upload-time = "2026-07-13T19:23:27.033Z" },
-    { url = "https://files.pythonhosted.org/packages/d2/89/2deabc20e538677f232a99031ef3d8a8d276c47eb1eb57ffbc800e2e35a5/groth16py-0.2.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:87c7e7f0852e949293938472c3a2b4c8c382c091e67ef7311f52d7f3c12d2018", size = 7243279, upload-time = "2026-07-13T19:23:29.519Z" },
-    { url = "https://files.pythonhosted.org/packages/84/10/9f9a11532505a08261b0f5aa01e6b0364c5fe3d7f649f689fa78ee65210e/groth16py-0.2.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:704b4a25a32d8d440127cd3b1fc456ad12a4417388623ce832329b70db0b9d1a", size = 7669644, upload-time = "2026-07-13T19:23:31.525Z" },
-    { url = "https://files.pythonhosted.org/packages/5a/da/f05784debe95cf8443608aa4c93ff05bfdc8396c2f703b3d9bf075f84176/groth16py-0.2.0-cp39-abi3-win_amd64.whl", hash = "sha256:b8a6000b380e97bc6e33ab523ea0398d35c7bbd1f5010789060bac8c90a427cd", size = 7995971, upload-time = "2026-07-13T19:23:33.411Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/b6/cf6f212be8f47cb8c3371f50e79e4bb9fab5a9e84ba4d36e700d7cde3051/groth16py-0.3.0-cp39-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:a2af2dfbeb42afa0eb147747558ee55ebfcb26dfff5d80f14f141f8714d5d67e", size = 13364515, upload-time = "2026-12-06T18:07:13.31Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/dc/3d2b800448f919a9cd89bd5434af8895bffd0988766adc513854b11f840a/groth16py-0.3.0-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:a62ffea1573ee8ee003cad52d7c7d8af512f3a5058b798da8fbe32040190df0c", size = 7426489, upload-time = "2026-12-06T18:07:15.623Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/58/5dd64b98c94031788ffa6d84a00c79815dad0fa800caa29576f8347b93ad/groth16py-0.3.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9c7ad7500fdac4f4b65348c1d273328ec33d6893cc4268f67335a8082be5be31", size = 7865254, upload-time = "2026-12-06T18:07:17.359Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/36/c870bd980119b5fe0496578fd7b7e0b60db4f5afcb3ac2d258c716e3ee14/groth16py-0.3.0-cp39-abi3-win_amd64.whl", hash = "sha256:d4127c4f2a96f097e8a2ae4cb477f875dfb4df2403c2258bcaa0cdbfad75e468", size = 8191193, upload-time = "2026-12-06T18:07:19.062Z" },
 ]
 
 [[package]]
@@ -3047,7 +3047,7 @@ wheels = [
 
 [[package]]
 name = "tornadopy"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
@@ -3056,13 +3056,17 @@ dependencies = [
     { name = "groth16py" },
     { name = "moccasin" },
     { name = "pandas" },
-    { name = "pedersenpy" },
     { name = "pyarrow" },
     { name = "python-dotenv" },
     { name = "requests" },
     { name = "titanoboa" },
     { name = "vyper" },
     { name = "web3" },
+]
+
+[package.optional-dependencies]
+legacy = [
+    { name = "pedersenpy" },
 ]
 
 [package.dev-dependencies]
@@ -3075,10 +3079,10 @@ requires-dist = [
     { name = "click", specifier = ">=8.1.8,<9.0.0" },
     { name = "eth-account", specifier = ">=0.13.7,<0.14.0" },
     { name = "eth-utils", specifier = ">=5.3.0,<6.0.0" },
-    { name = "groth16py", specifier = ">=0.2.0,<0.3.0" },
+    { name = "groth16py", specifier = ">=0.3.0,<0.4.0" },
     { name = "moccasin", specifier = ">=0.4.4" },
     { name = "pandas", specifier = ">=2.0.0,<3.0.0" },
-    { name = "pedersenpy", specifier = ">=0.1.1" },
+    { name = "pedersenpy", marker = "extra == 'legacy'", specifier = ">=0.1.1" },
     { name = "pyarrow", specifier = ">=15.0.0" },
     { name = "python-dotenv", specifier = ">=1.1.0,<2.0.0" },
     { name = "requests", specifier = ">=2.32.3,<3.0.0" },
@@ -3086,6 +3090,7 @@ requires-dist = [
     { name = "vyper", specifier = ">=0.4.3" },
     { name = "web3", specifier = ">=7.11.0,<8.0.0" },
 ]
+provides-extras = ["legacy"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.0" }]
