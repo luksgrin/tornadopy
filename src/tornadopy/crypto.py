@@ -12,6 +12,9 @@ import os
 from pedersenpy import CircomPedersen
 from eth_utils import keccak
 
+from . import mimc as _mimc
+from .curves import LEGACY_CURVE
+
 # BN254 scalar field, shared by babyJubjub and MiMCSponge.
 FIELD_PRIME = 21888242871839275222246405745257275088548364400416034343698204186575808495617
 
@@ -97,19 +100,14 @@ def pedersen_hash(data):
 # MiMCSponge hash (deposit Merkle tree)
 # --------------------------------------------------------------------------- #
 
-_MIMC_NROUNDS = 220
+# The generic, curve-parameterised implementation lives in ``tornadopy.mimc``;
+# these legacy entry points pin it to BN254 and keep their original outputs.
+_MIMC_NROUNDS = _mimc.NROUNDS
 
 
 def _mimc_constants():
     """Round constants: keccak chain seeded with "mimcsponge" (circomlib)."""
-    cts = [0] * _MIMC_NROUNDS
-    c = keccak(text="mimcsponge")
-    for i in range(1, _MIMC_NROUNDS):
-        c = keccak(c)
-        cts[i] = int.from_bytes(c, "big") % FIELD_PRIME
-    cts[0] = 0
-    cts[_MIMC_NROUNDS - 1] = 0
-    return cts
+    return list(_mimc.round_constants(LEGACY_CURVE))
 
 
 _MIMC_CTS = _mimc_constants()
@@ -117,15 +115,7 @@ _MIMC_CTS = _mimc_constants()
 
 def _mimc_feistel(xL, xR, k):
     """One MiMCSponge Feistel permutation (circomlib mimcsponge.hash)."""
-    p = FIELD_PRIME
-    for i in range(_MIMC_NROUNDS):
-        t = (k + xL) % p if i == 0 else (k + xL + _MIMC_CTS[i]) % p
-        t5 = pow(t, 5, p)
-        if i < _MIMC_NROUNDS - 1:
-            xL, xR = (xR + t5) % p, xL
-        else:
-            xR = (xR + t5) % p
-    return xL, xR
+    return _mimc.mimc_feistel(xL, xR, k, LEGACY_CURVE)
 
 
 def mimc_sponge(in_xL, in_xR):

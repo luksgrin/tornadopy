@@ -2,13 +2,24 @@
 
 Reconstructs the deposit tree from on-chain commitments so a withdrawal can
 produce the ``root`` / ``pathElements`` / ``pathIndices`` the circuit expects.
+
+The tree is curve-aware: ``curve`` selects the scalar field the MiMCSponge node
+hash (key 0) and the zero leaf ``keccak256("tornado") mod r`` live in. The
+default, ``"bn254"``, is exactly the original Tornado tree.
 """
-from .crypto import hash_left_right, ZERO_VALUE
+from . import mimc
+from .curves import LEGACY_CURVE, get_curve
 
 
 class MerkleTree:
-    def __init__(self, height, leaves=None, zero_value=ZERO_VALUE):
+    def __init__(self, height, leaves=None, zero_value=None, curve=LEGACY_CURVE):
         self.height = height
+        self.curve = get_curve(curve).id
+        if zero_value is None:
+            zero_value = mimc.zero_value(self.curve)
+
+        def hash_left_right(left, right):
+            return mimc.hash_left_right(left, right, self.curve)
         leaves = [int(x) for x in (leaves or [])]
 
         # Precompute the zero subtree root at every level.
