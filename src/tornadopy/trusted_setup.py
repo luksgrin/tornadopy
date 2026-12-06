@@ -52,6 +52,14 @@ _VERIFIER_BANNER = """\
 """
 
 
+def show_path(path: Path) -> str:
+    """``path`` relative to the working directory when it is inside it (shorter messages)."""
+    try:
+        return str(path.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(path)
+
+
 def _circuit_sources(curve) -> list[Path]:
     slug = get_curve(curve).slug
     return [
@@ -122,7 +130,7 @@ def run_setup(curve=DEFAULT_CURVE, quiet=False) -> dict[str, Path]:
     }, indent=2) + "\n")
     _load.cache_clear()
     if not quiet:
-        print(f"Wrote {paths['pk'].parent}", file=sys.stderr)
+        print(f"Wrote {show_path(paths['pk'].parent)}", file=sys.stderr)
     return paths
 
 
@@ -130,7 +138,7 @@ def ensure_setup(curve=DEFAULT_CURVE, quiet=False) -> dict[str, Path]:
     """Run the setup for ``curve`` if its artifacts are missing or stale."""
     if not is_set_up(curve):
         if not quiet:
-            print(f"No up-to-date {get_curve(curve).id} setup found in {setup_dir(curve)}; "
+            print(f"No up-to-date {get_curve(curve).id} setup found in {show_path(setup_dir(curve))}; "
                   "running `tornado-setup` (takes a few seconds).", file=sys.stderr)
         return run_setup(curve, quiet=quiet)
     return artifact_paths(curve)
@@ -176,10 +184,10 @@ def main(curve, all_curves, force):
     """
     for cid in (sorted(CURVES) if all_curves else [curve]):
         if is_set_up(cid) and not force:
-            click.echo(f"{cid}: up to date in {setup_dir(cid)} (use --force to regenerate)")
+            click.echo(f"{cid}: up to date in {show_path(setup_dir(cid))} (use --force to regenerate)")
             continue
         paths = run_setup(cid)
-        click.echo(f"{cid}: wrote {', '.join(p.name for p in paths.values())} to {setup_dir(cid)}")
+        click.echo(f"{cid}: wrote {', '.join(p.name for p in paths.values())} to {show_path(setup_dir(cid))}")
     click.echo(f"NOTE: {SETUP_NOTICE}")
 
 

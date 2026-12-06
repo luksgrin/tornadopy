@@ -328,7 +328,7 @@ def setup(ctx, force):
     """Run the single-party Groth16 setup for the selected curve (same as `tornado-setup`)."""
     curve = ctx.obj["curve"]
     if trusted_setup.is_set_up(curve) and not force:
-        click.echo(f"{curve}: up to date in {trusted_setup.setup_dir(curve)} (use --force to regenerate)")
+        click.echo(f"{curve}: up to date in {trusted_setup.show_path(trusted_setup.setup_dir(curve))} (use --force to regenerate)")
     else:
         trusted_setup.run_setup(curve)
     click.echo(f"NOTE: {trusted_setup.SETUP_NOTICE}")

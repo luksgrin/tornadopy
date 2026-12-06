@@ -38,7 +38,7 @@ def deploy(erc20_token=None, curve=None, eth_denominations=ETH_DENOMINATIONS,
     `erc20_token`: address of an ERC20 to deploy ERC20 Tornado instances against; if None,
     only the ETH instances are deployed. Returns a dict of deployed contracts.
     """
-    curve = get_curve(curve or os.getenv("TORNADO_CURVE", DEFAULT_CURVE)).id
+    curve = get_curve(curve or os.getenv("TORNADO_CURVE") or DEFAULT_CURVE).id
     print(f"Deploying the tornadopy v2 set on {curve} "
           "(educational, not audited; do not use with real funds)")
     trusted_setup.ensure_setup(curve)
@@ -104,7 +104,7 @@ def moccasin_main():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Deploy a v2 Tornado set in-process (pyevm).")
-    ap.add_argument("--curve", choices=sorted(CURVES), default=os.getenv("TORNADO_CURVE", DEFAULT_CURVE))
+    ap.add_argument("--curve", choices=sorted(CURVES), default=os.getenv("TORNADO_CURVE") or DEFAULT_CURVE)
     args = ap.parse_args()
     boa.env.set_balance(boa.env.eoa, 10**21)
     deploy(curve=args.curve)
