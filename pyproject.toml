@@ -39,3 +39,12 @@ packages = ["src/tornadopy"]
 # moccasin project settings
 [tool.moccasin.project]
 src = "contracts"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
