@@ -2,7 +2,7 @@ pragma circom 2.0.0;
 
 // v2 withdraw circuit (curve-agnostic source).
 //
-// Same statement as circuits/withdraw.circom, but the note hashes are
+// Same statement as circuits/legacy/withdraw.circom, but the note hashes are
 // MiMCSponge over the circuit field instead of Pedersen on Baby Jubjub:
 //
 //   commitment    = MiMCSponge(nullifier, secret)  with key 1
