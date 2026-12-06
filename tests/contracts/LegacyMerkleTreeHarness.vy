@@ -1,11 +1,9 @@
 #pragma version ^0.4.3
 
-# Test harness for the legacy contracts/MerkleTreeWithHistory.vy (gas baseline).
-# The legacy module imports `interfaces` relative to contracts/, so it is loaded
-# with contracts/ on the search path.
+# Test harness for the legacy contracts/legacy/LegacyMerkleTreeWithHistory.vy (gas baseline).
 
-import MerkleTreeWithHistory
-from interfaces import IHasher
+from contracts.legacy import LegacyMerkleTreeWithHistory as MerkleTreeWithHistory
+from contracts.interfaces import IHasher
 
 initializes: MerkleTreeWithHistory
 

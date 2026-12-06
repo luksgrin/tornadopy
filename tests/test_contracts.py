@@ -5,14 +5,15 @@ import boa
 import pytest
 
 from script import measure_v2_gas
-from tornadopy import crypto, mimc, v2
+from tornadopy import mimc, v2
+from tornadopy.legacy import crypto
 from tornadopy.curves import get_curve
 from tornadopy.merkle import MerkleTree
 
 from .conftest import REPO, deploy_hasher
 
 V2_HARNESS = str(REPO / "tests" / "contracts" / "MerkleTreeV2Harness.vy")
-LEGACY_HARNESS = str(REPO / "tests" / "contracts" / "MerkleTreeLegacyHarness.vy")
+LEGACY_HARNESS = str(REPO / "tests" / "contracts" / "LegacyMerkleTreeHarness.vy")
 
 
 def b32(x: int) -> bytes:

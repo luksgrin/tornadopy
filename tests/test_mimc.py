@@ -6,7 +6,8 @@ import re
 import pytest
 
 from script import gen_v2_artifacts as gen
-from tornadopy import crypto, mimc
+from tornadopy import mimc
+from tornadopy.legacy import crypto
 from tornadopy.curves import BLS12_381, BN254, CURVES, DEFAULT_CURVE, get_curve
 from tornadopy.merkle import MerkleTree
 
@@ -34,8 +35,8 @@ LEGACY_GOLDEN = {
 
 
 def _legacy_zeros_table():
-    """The hard-coded zero subtree table of contracts/MerkleTreeWithHistory.vy."""
-    src = (REPO / "contracts" / "MerkleTreeWithHistory.vy").read_text()
+    """The hard-coded zero subtree table of contracts/legacy/LegacyMerkleTreeWithHistory.vy."""
+    src = (REPO / "contracts" / "legacy" / "LegacyMerkleTreeWithHistory.vy").read_text()
     found = re.findall(r"if i == (\d+): return (0x[0-9a-f]{64})", src)
     table = {int(i): int(h, 16) for i, h in found}
     assert sorted(table) == list(range(32))
@@ -82,7 +83,7 @@ def test_legacy_outputs_unchanged():
     z = crypto.ZERO_VALUE
     assert crypto.hash_left_right(z, z) == LEGACY_GOLDEN["hash_left_right(Z, Z)"]
     assert crypto._mimc_feistel(5, 7, 3) == LEGACY_GOLDEN["_mimc_feistel(5, 7, 3)"]
-    assert MerkleTree(20, [1, 2, 3, 4, 5]).root() == LEGACY_GOLDEN["MerkleTree(20, [1..5]).root()"]
+    assert MerkleTree(20, [1, 2, 3, 4, 5], curve="bn254").root() == LEGACY_GOLDEN["MerkleTree(20, [1..5]).root()"]
 
 
 def test_generic_bn254_k0_matches_legacy():
@@ -101,9 +102,8 @@ def test_zeros_match_legacy_contract_table():
 
 def test_merkle_tree_curve_param():
     leaves = [3, 1, 4, 1, 5, 9, 2, 6]
-    legacy = MerkleTree(20, leaves)
-    assert legacy.curve == "bn254"
-    assert MerkleTree(20, leaves, curve="bn254").root() == legacy.root()
+    assert MerkleTree(20, leaves).curve == DEFAULT_CURVE == "bls12-381"
+    legacy = MerkleTree(20, leaves, curve="bn254")
     bls = MerkleTree(20, leaves, curve="bls12-381")
     assert bls.root() != legacy.root()
     assert bls.zeros == mimc.zeros(20, "bls12-381")
@@ -124,7 +124,7 @@ def test_out_of_field_rejected():
 
 
 def test_generated_bn254_bytecode_is_legacy_bytecode():
-    legacy = json.loads((REPO / "contracts" / "MiMCSponge_bytecode.json").read_text())["runtimeBytecode"]
+    legacy = json.loads((REPO / "contracts" / "legacy" / "MiMCSponge_bytecode.json").read_text())["runtimeBytecode"]
     assert "0x" + gen.hasher_bytecode(BN254).hex() == legacy.lower()
 
 
@@ -134,7 +134,7 @@ def test_generated_artifacts_up_to_date():
 
 def test_circom_sources_parallel_across_curves():
     """The BLS12-381 circom files differ from the (proven) BN254 ones only in field data."""
-    v2dir = REPO / "circuits" / "v2"
+    v2dir = REPO / "circuits"
     bn = (v2dir / "withdraw_bn254.circom").read_text()
     bls = (v2dir / "withdraw_bls12_381.circom").read_text()
     assert bn.replace("bn254", "X").replace("bn128", "P") == bls.replace("bls12_381", "X").replace(

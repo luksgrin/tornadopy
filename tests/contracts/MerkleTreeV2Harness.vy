@@ -1,9 +1,9 @@
 #pragma version ^0.4.3
 
-# Test harness: consumes contracts/v2/MerkleTreeWithHistory.vy as a module (the
-# way a v2 Tornado contract would) and exposes insert + gas probes.
+# Test harness: consumes contracts/MerkleTreeWithHistory.vy as a module (the
+# way Tornado.vy does) and exposes insert + gas probes.
 
-from contracts.v2 import MerkleTreeWithHistory
+from contracts import MerkleTreeWithHistory
 from contracts.interfaces import IHasher
 
 initializes: MerkleTreeWithHistory
