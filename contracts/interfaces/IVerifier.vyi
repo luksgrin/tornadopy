@@ -1,0 +1,18 @@
+# IVerifier — the Groth16 withdraw verifier, as seen by Tornado.vy.
+#
+# The verifier itself is generated per curve and per trusted setup by groth16py
+# (`tornado-setup` writes it to build/circuits/<curve>/Verifier.vy):
+#
+#   * BLS12-381: verifyProof(proof: Bytes[512], input: uint256[6]) on the EIP-2537
+#     precompiles; the proof is A (G1, 128) || B (G2, 256) || C (G1, 128).
+#   * BN254:     verifyProof(proof: Bytes[256], input: uint256[6]) on the EIP-196/197
+#     precompiles; the proof is uint256[8].
+#
+# Both have the ABI signature verifyProof(bytes,uint256[6]) (same selector); the bound
+# on `proof` only limits what the caller may pass. Declaring it as Bytes[512] here lets
+# one Tornado contract call either verifier: a 256-byte BN254 proof fits.
+
+@external
+@view
+def verifyProof(proof: Bytes[512], input: uint256[6]) -> bool:
+    ...
