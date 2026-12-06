@@ -92,7 +92,7 @@ The details are in [`docs/v2-design.md`](docs/v2-design.md).
   curve by `tornado-setup`.
 - **[moccasin](https://cyfrin.github.io/moccasin/)** + **[titanoboa](https://github.com/vyperlang/titanoboa)**:
   compile, deploy and interact with the contracts (an in-process EVM; no external node needed).
-- **[groth16py](https://github.com/luksgrin/groth16py)** (0.3): compiles the circom 2 withdraw
+- **[groth16py](https://github.com/luksgrin/groth16py)** (0.4): compiles the circom 2 withdraw
   circuit in-process, runs the setup, proves, verifies off-chain, and emits the Vyper verifier (on
   the EIP-2537 BLS12-381 precompiles, or the EIP-196/197 BN254 ones).
 - **[tornadopy](src/tornadopy)**: the Python client: `tornado-cli`, `tornado-demo`, `tornado-setup`.
