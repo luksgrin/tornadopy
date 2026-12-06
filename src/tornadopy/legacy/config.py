@@ -1,16 +1,20 @@
-"""Network configuration: Tornado instance addresses per network.
+"""LEGACY network configuration: original Tornado instance addresses per network.
 
 Two sources, checked in order by :func:`get_config`:
-* a local ``deployments.json`` (repo root, or ``$TORNADO_DEPLOYMENTS``) — written when
-  you deploy your own instances with ``mox run deploy`` against a network;
-* :data:`STATIC_DEPLOYMENTS` — the canonical mainnet instance addresses.
+* a local ``deployments.legacy.json`` (repo root, or ``$TORNADO_LEGACY_DEPLOYMENTS``) —
+  your own legacy instances (``mox run legacy/deploy`` prints their addresses);
+* :data:`STATIC_DEPLOYMENTS` — the canonical (BN254) mainnet instance addresses.
+
+v2 deployments are kept apart, in ``deployments.json`` (see :mod:`tornadopy.config`).
 """
 import json
 import os
 from pathlib import Path
 
+from ..paths import REPO
+
 _DEPLOYMENTS_FILE = Path(
-    os.getenv("TORNADO_DEPLOYMENTS", Path(__file__).resolve().parents[2] / "deployments.json")
+    os.getenv("TORNADO_LEGACY_DEPLOYMENTS", REPO / "deployments.legacy.json")
 )
 
 # Canonical mainnet instance addresses.
@@ -174,7 +178,7 @@ STATIC_DEPLOYMENTS = {
 
 
 def parse_local_deployments():
-    """Load local deployments from ``deployments.json`` (``{"netId<id>": {...}}``)."""
+    """Load local legacy deployments (``{"netId<id>": {...}}``)."""
     if not _DEPLOYMENTS_FILE.exists():
         return {}
     try:

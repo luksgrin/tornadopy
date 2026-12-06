@@ -34,7 +34,7 @@ from math import gcd
 
 from eth_utils import keccak
 
-from .curves import Curve, get_curve, LEGACY_CURVE
+from .curves import Curve, DEFAULT_CURVE, get_curve
 
 NROUNDS = 220
 EXPONENT = 5
@@ -76,7 +76,7 @@ def raw_round_constants() -> list[bytes]:
 
 
 @lru_cache(maxsize=None)
-def round_constants(curve: "str | Curve" = LEGACY_CURVE) -> tuple[int, ...]:
+def round_constants(curve: "str | Curve" = DEFAULT_CURVE) -> tuple[int, ...]:
     """The 220 MiMCSponge round constants reduced mod r (``c_0 = c_219 = 0``)."""
     c = get_curve(curve)
     check_parameters(c)
@@ -84,7 +84,7 @@ def round_constants(curve: "str | Curve" = LEGACY_CURVE) -> tuple[int, ...]:
     return tuple(0 if h is None else int.from_bytes(h, "big") % r for h in raw_round_constants())
 
 
-def mimc_feistel(xL: int, xR: int, k: int = 0, curve: "str | Curve" = LEGACY_CURVE) -> tuple[int, int]:
+def mimc_feistel(xL: int, xR: int, k: int = 0, curve: "str | Curve" = DEFAULT_CURVE) -> tuple[int, int]:
     """One MiMC Feistel permutation (circomlib ``MiMCFeistel``) over ``curve``'s Fr."""
     p = get_curve(curve).scalar_field
     cts = round_constants(curve)
@@ -98,7 +98,7 @@ def mimc_feistel(xL: int, xR: int, k: int = 0, curve: "str | Curve" = LEGACY_CUR
     return xL, xR
 
 
-def mimc_sponge(inputs, k: int = 0, n_outputs: int = 1, curve: "str | Curve" = LEGACY_CURVE) -> list[int]:
+def mimc_sponge(inputs, k: int = 0, n_outputs: int = 1, curve: "str | Curve" = DEFAULT_CURVE) -> list[int]:
     """circomlib ``MiMCSponge(nInputs, 220, nOutputs)`` with key ``k``.
 
     Absorbs each input into the left branch (starting from state (0, 0)),
@@ -121,7 +121,7 @@ def mimc_sponge(inputs, k: int = 0, n_outputs: int = 1, curve: "str | Curve" = L
     return outs
 
 
-def hash_left_right(left: int, right: int, curve: "str | Curve" = LEGACY_CURVE) -> int:
+def hash_left_right(left: int, right: int, curve: "str | Curve" = DEFAULT_CURVE) -> int:
     """Merkle node hash: MiMCSponge(left, right), k = 0.
 
     Mirrors ``MerkleTreeWithHistory.hashLeftRight`` (two calls to the on-chain
@@ -131,12 +131,12 @@ def hash_left_right(left: int, right: int, curve: "str | Curve" = LEGACY_CURVE) 
 
 
 @lru_cache(maxsize=None)
-def zero_value(curve: "str | Curve" = LEGACY_CURVE) -> int:
+def zero_value(curve: "str | Curve" = DEFAULT_CURVE) -> int:
     """Merkle zero leaf: ``keccak256("tornado") mod r``."""
     return int.from_bytes(keccak(text="tornado"), "big") % get_curve(curve).scalar_field
 
 
-def zeros(levels: int, curve: "str | Curve" = LEGACY_CURVE) -> list[int]:
+def zeros(levels: int, curve: "str | Curve" = DEFAULT_CURVE) -> list[int]:
     """Zero subtree roots ``[z_0, ..., z_levels]`` with ``z_{i+1} = H(z_i, z_i)``."""
     z = [zero_value(curve)]
     for _ in range(levels):

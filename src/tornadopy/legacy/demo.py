@@ -1,35 +1,34 @@
-"""Minimal standalone deposit+withdraw demo, fully in-process via boa.
+"""LEGACY standalone deposit+withdraw demo (BN254 / Pedersen), fully in-process via boa.
 
-Run ``tornado-demo``. It deploys a fresh ETH Tornado stack (MiMCSponge hasher,
-Groth16 verifier, ETHTornado), deposits one note, then immediately withdraws it to a
-fresh recipient — a self-contained proof that the whole pipeline works, no chain needed.
+Run ``tornado-demo --legacy``. It deploys a fresh legacy ETH Tornado stack (MiMCSponge
+hasher, the original Groth16 verifier, LegacyETHTornado), deposits one note, then
+withdraws it to a fresh recipient, proving with the original Tornado keys. Kept to show
+the original flow; the default ``tornado-demo`` runs v2.
 """
-import sys
-from pathlib import Path
-
 import boa
 
+from ..paths import INTERFACES, LEGACY_CONTRACTS
+from ..runtime_bytecode import RuntimeBytecodeHandler
+from ..utils import from_decimals, to_decimals
+from . import warn
 from .crypto import create_deposit
+from .note import build_note, parse_note
 from .proof import generate_proof
-from .utils import build_note, from_decimals, parse_note, to_decimals
 
-_ROOT = Path(__file__).resolve().parents[2]
-_CONTRACTS = _ROOT / "contracts"
+_CONTRACTS = LEGACY_CONTRACTS
 AMOUNT = "0.1"
 
 
 def main():
-    sys.path.insert(0, str(_ROOT))
-    from script.runtime_bytecode_handler import RuntimeBytecodeHandler
-
+    warn()
     boa.env.set_balance(boa.env.eoa, 10**20)
     hasher = RuntimeBytecodeHandler(
         str(_CONTRACTS / "MiMCSponge_bytecode.json"),
-        interface_path=str(_CONTRACTS / "interfaces" / "IHasher.vyi"),
+        interface_path=str(INTERFACES / "IHasher.vyi"),
     ).deploy()
-    verifier = boa.load(str(_CONTRACTS / "Verifier.vy"))
+    verifier = boa.load(str(_CONTRACTS / "LegacyVerifier.vy"))
     denomination = from_decimals(AMOUNT, 18)
-    tornado = boa.load(str(_CONTRACTS / "ETHTornado.vy"), verifier.address, hasher.address, denomination, 20)
+    tornado = boa.load(str(_CONTRACTS / "LegacyETHTornado.vy"), verifier.address, hasher.address, denomination, 20)
     net_id = boa.env.evm.patch.chain_id
 
     # Deposit

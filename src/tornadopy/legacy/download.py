@@ -1,14 +1,14 @@
-"""Download the withdrawal circuit + proving/verification keys.
+"""LEGACY: download the original Tornado withdrawal circuit + proving/verification keys.
 
 Fetches the compiled circuit and trusted-setup keys from the latest ``tornado-core``
-GitHub release into ``build/circuits`` — the artifacts groth16py needs to prove/verify.
+GitHub release into ``build/circuits/legacy`` (they are also committed there). Only the
+legacy BN254 flow uses them; v2 keys come from ``tornado-setup``.
 """
-from pathlib import Path
-
 import requests
 
-_ROOT = Path(__file__).resolve().parents[2]
-_CIRCUITS_PATH = _ROOT / "build" / "circuits"
+from ..paths import LEGACY_BUILD
+
+_CIRCUITS_PATH = LEGACY_BUILD
 _FILES = {
     "withdraw.json",
     "withdraw_proving_key.bin",

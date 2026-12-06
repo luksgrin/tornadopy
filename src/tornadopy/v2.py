@@ -15,13 +15,14 @@ nullifier hash        MiMCSponge(nullifier)                       2
 
 (each with a single output). ``nullifier`` and ``secret`` are random 31-byte
 integers, so they are below r for every registered curve. The circuits in
-``circuits/v2`` and the contracts in ``contracts/v2`` implement the same scheme.
+``circuits/`` and the contracts in ``contracts/`` implement the same scheme.
 """
 import os
 from pathlib import Path
 
 from . import mimc
 from .curves import DEFAULT_CURVE, get_curve
+from .paths import CIRCUITS, CONTRACTS
 
 DOMAIN_MERKLE = 0
 DOMAIN_COMMITMENT = 1
@@ -29,9 +30,6 @@ DOMAIN_NULLIFIER = 2
 
 #: Default Merkle tree height of the v2 withdraw circuit.
 TREE_HEIGHT = 20
-
-_REPO = Path(__file__).resolve().parents[2]
-
 
 def hash_left_right(left: int, right: int, curve=DEFAULT_CURVE) -> int:
     """Merkle node hash (k = 0)."""
@@ -61,9 +59,9 @@ def _rbytes_int(nbytes=31):
 def create_deposit(nullifier=None, secret=None, curve=DEFAULT_CURVE) -> dict:
     """Build a v2 deposit for ``curve`` from a nullifier/secret (random if omitted).
 
-    Same keys as :func:`tornadopy.crypto.create_deposit` plus ``curve``; the
-    ``preimage`` (31-byte LE nullifier || 31-byte LE secret) is kept so the note
-    string format can stay the same.
+    Same keys as the legacy :func:`tornadopy.legacy.crypto.create_deposit` plus
+    ``curve``; the ``preimage`` (31-byte LE nullifier || 31-byte LE secret) is what
+    the note string carries (see :mod:`tornadopy.note`).
     """
     c = get_curve(curve)
     if nullifier is None:
@@ -122,9 +120,9 @@ def public_inputs(inputs: dict) -> list[int]:
 
 def withdraw_circuit_path(curve=DEFAULT_CURVE) -> Path:
     """Path of the v2 withdraw circuit entry point for ``curve``."""
-    return _REPO / "circuits" / "v2" / f"withdraw_{get_curve(curve).slug}.circom"
+    return CIRCUITS / f"withdraw_{get_curve(curve).slug}.circom"
 
 
 def hasher_bytecode_path(curve=DEFAULT_CURVE) -> Path:
     """Path of the v2 on-chain MiMCSponge hasher runtime bytecode JSON for ``curve``."""
-    return _REPO / "contracts" / "v2" / f"MiMCSponge_{get_curve(curve).slug}_bytecode.json"
+    return CONTRACTS / f"MiMCSponge_{get_curve(curve).slug}_bytecode.json"

@@ -1,19 +1,32 @@
-from script.runtime_bytecode_handler import RuntimeBytecodeHandler
-from contracts import Verifier, ETHTornado, ERC20Tornado
+"""LEGACY: deploy the original BN254 / Pedersen Tornado set (`uv run mox run legacy/deploy`).
+
+Kept for reference only. BN254 should be treated as insecure (Ethereum Foundation
+advisory, 2026-12-06); the maintained deploy script is script/deploy.py (v2).
+"""
+import boa
+
+from tornadopy.legacy import warn
+from tornadopy.paths import INTERFACES, LEGACY_CONTRACTS
+from tornadopy.runtime_bytecode import RuntimeBytecodeHandler
+
+Verifier = boa.load_partial(str(LEGACY_CONTRACTS / "LegacyVerifier.vy"))
+ETHTornado = boa.load_partial(str(LEGACY_CONTRACTS / "LegacyETHTornado.vy"))
+ERC20Tornado = boa.load_partial(str(LEGACY_CONTRACTS / "LegacyERC20Tornado.vy"))
 
 
 def load_mimcSponge():
     # The MiMCSponge contract is raw circom runtime bytecode (no source), so we bind it to the
     # IHasher interface file to get an interfaceable, callable contract handle.
     return RuntimeBytecodeHandler(
-        "contracts/MiMCSponge_bytecode.json",
-        interface_path="contracts/interfaces/IHasher.vyi",
+        str(LEGACY_CONTRACTS / "MiMCSponge_bytecode.json"),
+        interface_path=str(INTERFACES / "IHasher.vyi"),
     ) # interfaceable ABIContract
 
 def deploy(erc20_token=None):
     # erc20_token: address of an ERC20 to deploy ERC20 Tornado instances against.
     # If None, only the ETH instances are deployed.
 
+    warn()
     deployed_contracts = {}
 
     mimcSponge = load_mimcSponge().deploy()

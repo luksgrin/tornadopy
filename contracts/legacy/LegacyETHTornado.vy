@@ -1,5 +1,10 @@
 #pragma version ^0.4.3
 
+# LEGACY (BN254 / Pedersen on Baby Jubjub). ABI-compatible with the original mainnet
+# Tornado Cash contracts and kept only to interact with them, for historical and
+# educational reasons. BN254 should be treated as insecure (Ethereum Foundation advisory,
+# 2026-12-06). The maintained contracts are the ones in contracts/ (curve-parameterised v2).
+
 """ 
 https://tornado.cash
 
@@ -15,8 +20,8 @@ Re-implemented in Vyper. Behavior is unchanged.
 -- luksgrin, 2026-07-16
 """
 
-import Tornado
-from interfaces import IHasher
+from . import LegacyTornado as Tornado
+from ..interfaces import IHasher
 
 initializes: Tornado
 

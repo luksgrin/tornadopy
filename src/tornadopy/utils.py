@@ -1,16 +1,11 @@
-"""Helper utilities: note parsing/formatting and balance printing (boa-based)."""
-import re
+"""Helper utilities: hex/decimal conversion and balance printing (boa-based).
+
+Note strings live in :mod:`tornadopy.note` (v2) and :mod:`tornadopy.legacy.note`.
+"""
 from decimal import Decimal
 
 import boa
 from eth_utils import to_checksum_address
-
-from .crypto import create_deposit
-
-# tornado-<currency>-<amount>-<netId>-0x<124 hex chars>
-_NOTE_RE = re.compile(
-    r"tornado-(?P<currency>\w+)-(?P<amount>[\d.]+)-(?P<netId>\d+)-0x(?P<note>[0-9a-fA-F]{124})"
-)
 
 
 def to_hex(number, length=32):
@@ -49,30 +44,3 @@ def to_decimals(value, decimals=18, fixed=None):
     if fixed is not None:
         text = text[:fixed]
     return text
-
-
-def parse_note(note_string):
-    """Parse a Tornado note into (currency, amount, net_id, deposit).
-
-    Raises ValueError on malformed input.
-    """
-    match = _NOTE_RE.search(note_string)
-    if not match:
-        raise ValueError("The note has invalid format")
-
-    buf = bytes.fromhex(match.group("note"))
-    nullifier = int.from_bytes(buf[:31], "little")
-    secret = int.from_bytes(buf[31:62], "little")
-    deposit = create_deposit(nullifier, secret)
-
-    return {
-        "currency": match.group("currency"),
-        "amount": match.group("amount"),
-        "netId": int(match.group("netId")),
-        "deposit": deposit,
-    }
-
-
-def build_note(currency, amount, net_id, preimage):
-    """Assemble the note string for a freshly created deposit."""
-    return f"tornado-{currency}-{amount}-{net_id}-{to_hex(preimage, 62)}"

@@ -1,4 +1,7 @@
-"""Withdrawal proof generation and verification — fully in-process via groth16py.
+"""LEGACY withdrawal proof generation and verification (BN254, original Tornado keys).
+
+Only for the original Tornado Cash pools; see :mod:`tornadopy.proof` for the v2 path.
+Everything runs in-process via groth16py.
 
 Three pieces the withdrawal path needs, all pure Python + Rust:
 
@@ -20,13 +23,14 @@ from pathlib import Path
 
 import groth16py
 
-from .merkle import MerkleTree
-from .utils import to_hex
+from ..curves import LEGACY_CURVE
+from ..merkle import MerkleTree
+from ..paths import LEGACY_BUILD
+from ..utils import to_hex
 
-_ROOT = Path(__file__).resolve().parents[2]
-_CIRCUIT_JSON = Path(os.getenv("TORNADO_CIRCUIT", _ROOT / "build/circuits/withdraw.json"))
-_PROVING_KEY_BIN = Path(os.getenv("TORNADO_PROVING_KEY", _ROOT / "build/circuits/withdraw_proving_key.bin"))
-_VK_JSON = Path(os.getenv("TORNADO_VK", _ROOT / "build/circuits/withdraw_verification_key.json"))
+_CIRCUIT_JSON = Path(os.getenv("TORNADO_LEGACY_CIRCUIT", LEGACY_BUILD / "withdraw.json"))
+_PROVING_KEY_BIN = Path(os.getenv("TORNADO_LEGACY_PROVING_KEY", LEGACY_BUILD / "withdraw_proving_key.bin"))
+_VK_JSON = Path(os.getenv("TORNADO_LEGACY_VK", LEGACY_BUILD / "withdraw_verification_key.json"))
 
 MERKLE_TREE_HEIGHT = int(os.getenv("MERKLE_TREE_HEIGHT", "20"))
 
@@ -84,7 +88,7 @@ def generate_merkle_proof(tornado, deposit, leaves=None, height=MERKLE_TREE_HEIG
 
     if leaves is None:
         leaves = _leaves_from_contract(tornado)
-    tree = MerkleTree(height, leaves)
+    tree = MerkleTree(height, leaves, curve=LEGACY_CURVE)
 
     try:
         leaf_index = leaves.index(deposit["commitment"])
@@ -182,7 +186,7 @@ def _run_prover(inputs, quiet=False):
     for artifact in (_PROVING_KEY_BIN, _VK_JSON, _CIRCUIT_JSON):
         if not artifact.exists():
             raise FileNotFoundError(
-                f"Missing proving artifact: {artifact}. Run `tornado-download` first."
+                f"Missing proving artifact: {artifact}. Run `tornado-cli legacy download` first."
             )
 
     if not quiet:

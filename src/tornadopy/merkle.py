@@ -5,14 +5,15 @@ produce the ``root`` / ``pathElements`` / ``pathIndices`` the circuit expects.
 
 The tree is curve-aware: ``curve`` selects the scalar field the MiMCSponge node
 hash (key 0) and the zero leaf ``keccak256("tornado") mod r`` live in. The
-default, ``"bn254"``, is exactly the original Tornado tree.
+default is the v2 default curve (BLS12-381); ``curve="bn254"`` is exactly the
+original Tornado tree (the legacy code passes it explicitly).
 """
 from . import mimc
-from .curves import LEGACY_CURVE, get_curve
+from .curves import DEFAULT_CURVE, get_curve
 
 
 class MerkleTree:
-    def __init__(self, height, leaves=None, zero_value=None, curve=LEGACY_CURVE):
+    def __init__(self, height, leaves=None, zero_value=None, curve=DEFAULT_CURVE):
         self.height = height
         self.curve = get_curve(curve).id
         if zero_value is None:

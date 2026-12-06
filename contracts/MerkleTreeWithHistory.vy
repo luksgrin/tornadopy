@@ -1,15 +1,15 @@
 #pragma version ^0.4.3
 
 """
-@title MerkleTreeWithHistory (v2, curve-agnostic)
-@notice Same behaviour as contracts/MerkleTreeWithHistory.vy, but nothing about
+@title MerkleTreeWithHistory (curve-agnostic)
+@notice Same behaviour as contracts/legacy/LegacyMerkleTreeWithHistory.vy, but nothing about
         the field is hard-coded: the scalar field modulus r is a constructor
         argument (immutable), the zero leaf is keccak256("tornado") mod r, and
         the zero subtree roots are computed by calling the hasher once at
         deployment and kept as an immutable array (code-copied on read, so an
         insert costs the same as reading the legacy hard-coded table).
         The hasher must be the MiMCSponge (k = 0) contract over that same field,
-        e.g. contracts/v2/MiMCSponge_<curve>_bytecode.json.
+        e.g. contracts/MiMCSponge_<curve>_bytecode.json.
 @dev    Use it as a module exactly like the legacy tree:
             import MerkleTreeWithHistory
             initializes: MerkleTreeWithHistory
@@ -17,7 +17,7 @@
             MerkleTreeWithHistory.__init__(_hasher, _levels, _field_size)
 """
 
-from ..interfaces import IHasher
+from .interfaces import IHasher
 
 MAX_LEVELS: constant(uint32) = 32
 

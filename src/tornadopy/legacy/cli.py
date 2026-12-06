@@ -1,9 +1,12 @@
-#!/usr/bin/env python3
-"""Tornado Cash command-line client — all chain interaction via titanoboa (boa)."""
+"""LEGACY Tornado Cash CLI (BN254 / Pedersen): ``tornado-cli legacy ...``.
+
+The original client, kept only to interact with the original Tornado Cash pools (for
+example the real mainnet instances). Every command prints a warning first: BN254 should
+be treated as insecure (Ethereum Foundation advisory, 2026-12-06). The default commands
+of ``tornado-cli`` are the v2 flow.
+"""
 import json
 import os
-import sys
-from pathlib import Path
 
 import boa
 import click
@@ -12,23 +15,23 @@ from dotenv import load_dotenv
 from eth_account import Account
 from eth_utils import to_checksum_address
 
-from .config import get_config
-from .crypto import create_deposit
-from .proof import fetch_deposit_leaves, generate_proof
-from .utils import (
-    build_note,
+from ..note import NoteError
+from ..paths import INTERFACES, LEGACY_CONTRACTS
+from ..utils import (
     from_decimals,
-    parse_note,
     print_erc20_balance,
     print_eth_balance,
     to_decimals,
-    to_hex,
 )
+from . import EXTRA_HINT, has_extra, warn
+from .config import get_config
+from .crypto import create_deposit
+from .note import build_note, parse_note
+from .proof import fetch_deposit_leaves, generate_proof
 
 load_dotenv()
 
-_ROOT = Path(__file__).resolve().parents[2]
-_CONTRACTS = _ROOT / "contracts"
+_CONTRACTS = LEGACY_CONTRACTS
 
 # Minimal ERC20 ABI for the deposit flow (mint is only used against local test tokens).
 _ERC20_ABI = [
@@ -54,7 +57,7 @@ def _chain_id():
 
 def _tornado_at(address, currency):
     """Bind a deployed Tornado instance to its Vyper ABI at `address`."""
-    src = "ETHTornado.vy" if currency == "eth" else "ERC20Tornado.vy"
+    src = "LegacyETHTornado.vy" if currency == "eth" else "LegacyERC20Tornado.vy"
     return boa.load_partial(str(_CONTRACTS / src)).at(to_checksum_address(address))
 
 
@@ -225,14 +228,33 @@ def load_withdrawal_data(ctx, deposit):
     return {"to": match.to, "fee": match.fee, "nullifier": deposit["nullifierHex"]}
 
 
+def _parse(note):
+    try:
+        return parse_note(note)
+    except NoteError as exc:
+        raise click.ClickException(str(exc)) from None
+
+
 @click.group()
 @click.option("-r", "--rpc", default=None, help="The RPC the CLI should interact with")
 @click.option("-R", "--relayer", default=None, help="Withdraw via relayer")
 @click.option("-q", "--quiet", is_flag=True, default=False, help="Quiet mode")
 @click.pass_context
 def cli(ctx, rpc, relayer, quiet):
-    """Tornado Cash CLI - A privacy solution for Ethereum."""
-    ctx.obj = {"rpc": rpc, "relayer": relayer, "quiet": quiet}
+    """LEGACY BN254/Pedersen flow, for the original Tornado Cash pools only.
+
+    BN254 should be treated as insecure (Ethereum Foundation advisory, 2026-12-06).
+    Needs the optional `legacy` extra (pedersenpy).
+    """
+    warn()
+    if not has_extra() and ctx.invoked_subcommand not in ("balance", "download"):
+        raise click.ClickException(EXTRA_HINT)
+    parent = dict(ctx.obj or {})
+    ctx.obj = {
+        "rpc": rpc if rpc is not None else parent.get("rpc"),
+        "relayer": relayer if relayer is not None else parent.get("relayer"),
+        "quiet": quiet or parent.get("quiet", False),
+    }
 
 
 @cli.command()
@@ -253,7 +275,7 @@ def deposit(ctx, currency, amount):
 @click.pass_context
 def withdraw(ctx, note, recipient, eth_purchase):
     """Withdraw a NOTE to RECIPIENT (optionally buying ETH_purchase ETH for gas)."""
-    parsed = parse_note(note)
+    parsed = _parse(note)
     state = initialize(ctx.obj["rpc"], parsed["currency"], parsed["amount"], note_net_id=parsed["netId"])
     do_withdraw(
         state, parsed["deposit"], parsed["currency"], parsed["amount"], recipient,
@@ -279,7 +301,7 @@ def balance(ctx, address, token_address):
 @click.pass_context
 def compliance(ctx, note):
     """Show the deposit and withdrawal of NOTE (proof of asset origin)."""
-    parsed = parse_note(note)
+    parsed = _parse(note)
     currency, amount = parsed["currency"], parsed["amount"]
     state = initialize(ctx.obj["rpc"], currency, amount, note_net_id=parsed["netId"])
     deposit = parsed["deposit"]
@@ -305,32 +327,30 @@ def compliance(ctx, note):
 @cli.command()
 @click.pass_context
 def test(ctx):
-    """Automated ETH deposit-withdraw round trip on a fresh in-process boa stack."""
-    from script.runtime_bytecode_handler import RuntimeBytecodeHandler  # dev-only helper
+    """Automated legacy ETH deposit-withdraw round trip on a fresh in-process boa stack."""
+    from ..runtime_bytecode import RuntimeBytecodeHandler
 
     click.echo("Start performing ETH deposit-withdraw test")
     boa.env.set_balance(boa.env.eoa, 10**20)
     hasher = RuntimeBytecodeHandler(
         str(_CONTRACTS / "MiMCSponge_bytecode.json"),
-        interface_path=str(_CONTRACTS / "interfaces" / "IHasher.vyi"),
+        interface_path=str(INTERFACES / "IHasher.vyi"),
     ).deploy()
-    verifier = boa.load(str(_CONTRACTS / "Verifier.vy"))
+    verifier = boa.load(str(_CONTRACTS / "LegacyVerifier.vy"))
     denomination = from_decimals("0.1", 18)
-    tornado = boa.load(str(_CONTRACTS / "ETHTornado.vy"), verifier.address, hasher.address, denomination, 20)
+    tornado = boa.load(str(_CONTRACTS / "LegacyETHTornado.vy"), verifier.address, hasher.address, denomination, 20)
 
     state = {"net_id": _chain_id(), "is_local": True, "account": boa.env.eoa,
              "tornado": tornado, "erc20": None}
     note = do_deposit(state, "eth", "0.1", quiet=ctx.obj["quiet"])
-    parsed = parse_note(note)
+    parsed = _parse(note)
     recipient = boa.env.generate_address()
     do_withdraw(state, parsed["deposit"], "eth", "0.1", str(recipient), quiet=ctx.obj["quiet"])
     click.echo(f"Recipient {recipient} balance: {to_decimals(boa.env.get_balance(recipient), 18)} ETH")
 
 
-def main():
-    sys.path.insert(0, str(_ROOT))  # make the repo's script/ helpers importable for `test`
-    cli()
-
-
-if __name__ == "__main__":
-    main()
+@cli.command()
+def download():
+    """Re-fetch the original circuit and keys into build/circuits/legacy."""
+    from .download import main as download_main
+    download_main()
